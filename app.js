@@ -4,11 +4,11 @@
 // like Chrome and Edge never pass a D&D Beyond login to a page embedded in Owlbear). Rolls arrive through
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.9.3";
+import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.9.4";
 
-const VERSION = "0.9.3";
+const VERSION = "0.9.4";
 const RELAY_MIN = "0.10.0"; // monster search, stat blocks and monster rolls need this Beyond Relay version
-const SIZES = { compact: [440, 620], tall: [440, 900], wide: [620, 900] };
+const SIZE_MIN = [280, 240];      // smallest panel the corner grip allows (the toolbar still fits)
 const DDB = "https://www.dndbeyond.com";
 const LOCAL = !OBR.isAvailable;   // opened outside Owlbear: local test mode with a fake room
 const RELAY_TEST = LOCAL ? new URLSearchParams(location.search).get("relay") || "" : ""; // local test: ?relay=ws://localhost:8799/?k=test
@@ -16,8 +16,11 @@ const RELAY_TEST = LOCAL ? new URLSearchParams(location.search).get("relay") || 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let ME = { id: "", name: "", role: "PLAYER" }, META = {};
-let PREF = { zoom: 1, size: "tall", char: "", drawer: "" }; // char = the character this player opened last (marked in the list)
+let PREF = { zoom: 1, w: 440, h: 900, char: "", drawer: "" }; // w, h = panel size (pulled with the corner grip); char = the character this player opened last (marked in the list)
 try { Object.assign(PREF, JSON.parse(localStorage.getItem("bio-pref") || "{}")); } catch {}
+delete PREF.size; // the compact / tall / wide presets from before 0.9.4: everyone starts at 440 x 900
+if (!(PREF.w >= SIZE_MIN[0])) PREF.w = 440;
+if (!(PREF.h >= SIZE_MIN[1])) PREF.h = 900;
 if (!PREF.char && PREF.last) PREF.char = (String(PREF.last).match(/\/characters\/(\d+)/) || [])[1] || ""; // from before 0.9
 delete PREF.last;
 // The default zoom was 80% until 0.9.1 and got saved in every browser: move those to the new default once.
@@ -148,11 +151,45 @@ function layout() {
   f.style.height = `${100 / z}%`;
   f.style.transform = `scale(${z})`;
   $("zoomLbl").textContent = `${Math.round(z * 100)}%`;
-  $("sizeBtn").textContent = PREF.size === "compact" ? "⤓" : PREF.size === "tall" ? "⤢" : "⤡";
 }
 async function applySize() {
-  const [w, h] = SIZES[PREF.size] || SIZES.tall;
-  try { await OBR.action.setWidth(w); await OBR.action.setHeight(h); } catch {}
+  try { await OBR.action.setWidth(PREF.w); await OBR.action.setHeight(PREF.h); } catch {}
+}
+// Pull the corner grip to size the panel. Owlbear only takes a width and a height as numbers, so the grip
+// turns the pointer's travel into those. While pulling, a cover lies over the sheet so its frame doesn't
+// swallow the pointer. The size is never larger than Owlbear's own window.
+function setupGrip() {
+  const grip = $("grip"), cover = $("gripCover");
+  let from = null, want = null, busy = false;
+  const push = async () => {
+    if (busy) return;
+    busy = true;
+    while (want) { const [w, h] = want; want = null; try { await OBR.action.setWidth(w); await OBR.action.setHeight(h); } catch {} }
+    busy = false;
+  };
+  const fit = (v, lo, hi) => Math.round(Math.max(lo, Math.min(hi, v)));
+  grip.addEventListener("pointerdown", (ev) => {
+    if (ev.button) return;
+    ev.preventDefault();
+    try { grip.setPointerCapture(ev.pointerId); } catch {}
+    const f = from = { x: ev.clientX, y: ev.clientY, w: PREF.w, h: PREF.h, maxW: 4000, maxH: 4000 };
+    cover.hidden = false;
+    if (!LOCAL) Promise.all([OBR.viewport.getWidth(), OBR.viewport.getHeight()]).then(([vw, vh]) => {
+      if (vw > SIZE_MIN[0]) { f.maxW = vw; f.w = Math.min(f.w, vw); }
+      if (vh > SIZE_MIN[1]) { f.maxH = vh; f.h = Math.min(f.h, vh); }
+    }).catch(() => {});
+  });
+  grip.addEventListener("pointermove", (ev) => {
+    if (!from) return;
+    PREF.w = fit(from.w + ev.clientX - from.x, SIZE_MIN[0], from.maxW);
+    PREF.h = fit(from.h + ev.clientY - from.y, SIZE_MIN[1], from.maxH);
+    want = [PREF.w, PREF.h];
+    if (!LOCAL) push();
+  });
+  const done = () => { if (!from) return; from = null; cover.hidden = true; savePref(); };
+  grip.addEventListener("pointerup", done);
+  grip.addEventListener("pointercancel", done);
+  grip.addEventListener("lostpointercapture", done);
 }
 function renderBar() {
   $("campaignBtn").hidden = !config().campaignUrl;
@@ -438,7 +475,6 @@ async function onAction(act, el) {
     case "campaign": if (config().campaignUrl) window.open(config().campaignUrl, "_blank"); break;
     case "zoomOut": PREF.zoom = Math.max(0.5, +(PREF.zoom - 0.05).toFixed(2)); savePref(); layout(); break;
     case "zoomIn": PREF.zoom = Math.min(1.2, +(PREF.zoom + 0.05).toFixed(2)); savePref(); layout(); break;
-    case "size": PREF.size = PREF.size === "compact" ? "tall" : PREF.size === "tall" ? "wide" : "compact"; savePref(); layout(); await applySize(); break;
     case "openChar": openId = PREF.char = String(ds.id); savePref(); showPicker(false); closeSheet(); showSheet(true); break;
     case "tab": window.open(openId ? `${DDB}/characters/${openId}` : `${DDB}/characters`, "_blank"); break;
     case "gm": $("campaign").value = config().campaignUrl; $("relayCode").value = config().relayCode || ""; $("mHidden").checked = !!config().monsterHidden; $("gm").hidden = !$("gm").hidden; break;
@@ -552,7 +588,7 @@ async function start() {
       clearTimeout(refreshT); refreshT = setTimeout(() => showSheet(true), 1500); // one reload after a burst of clicks
     }
   });
-  renderAll(); layout(); await applySize();
+  renderAll(); layout(); setupGrip(); await applySize();
   setInterval(() => { renderDrawer(); showSheet(); }, 60000); // relay staleness
   document.addEventListener("pointerdown", () => { pressing = true; }, true);
   const release = () => { if (!pressing) return; pressing = false; if (renderWaiting) setTimeout(renderDrawer, 60); }; // after the click is delivered

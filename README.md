@@ -17,8 +17,11 @@ https://pavidiran.github.io/beyond-in-owlbear/manifest.json
   session (see below). It fetches each sheet from D&D Beyond with the DM's login and passes it on to the
   panel. This works the same in every browser, and players install nothing.
 - Toolbar: ↻ character list (the campaign's characters; picking one opens its sheet, and the panel
-  remembers it), Campaign (if the DM set a campaign link; opens in a browser tab), zoom, panel size
-  (compact / tall / wide), ↗ open the character on dndbeyond.com in a browser tab, DM room settings.
+  remembers it), Campaign (if the DM set a campaign link; opens in a browser tab), zoom, ↗ open the
+  character on dndbeyond.com in a browser tab, DM room settings.
+- Panel size: pull the corner at the bottom right. The panel starts at 440 x 900 and each browser
+  remembers its own size. D&D Beyond picks its layout from the width it is given (panel width divided by
+  zoom): mobile up to 767, tablet from 768, desktop from 1024 (measured 2026-11-15).
 - A sheet reloads by itself when the DM changes that character's HP.
 
 ## Limits

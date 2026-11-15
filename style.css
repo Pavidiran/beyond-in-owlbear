@@ -87,6 +87,11 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .toast { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); max-width: 90%; z-index: 20;
   background: var(--bg2); color: var(--fg); border: 1px solid var(--accent); border-radius: 8px; padding: 6px 10px;
   font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.35); pointer-events: none; }
+/* corner grip: pull it to size the panel */
+.grip { position: fixed; right: 0; bottom: 0; width: 16px; height: 16px; z-index: 31; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 50%, var(--accent) 50%); opacity: .75; }
+.grip:hover { opacity: 1; }
+.gripcover { position: fixed; inset: 0; z-index: 30; cursor: nwse-resize; }
 
 /* character picker shown over the frame */
 .picker { position: absolute; inset: 0; z-index: 5; background: var(--bg); padding: 12px; overflow-y: auto; display: grid; align-content: start; gap: 6px; }

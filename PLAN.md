@@ -332,3 +332,17 @@ connected=false then true; the panel reloaded the frame whenever the relay "came
 - Relay: a planned token renewal is no longer reported as disconnected (verified with ttl forced to 70 s:
   two renewals, only connected=true statuses sent).
 - Extension 0.9.2 before that: default zoom 100% (browsers on the old saved default 0.8 move over once).
+
+## Panel size by pulling the corner: extension 0.9.4 (2026-11-15)
+User report: for some friends the sheet was not in the mobile layout. Measured through the test relay
+(desktop browser, frames of different sizes): D&D Beyond decides by the frame width only, mobile up to
+767, tablet 768-1023, desktop from 1024; the height plays no role (250-900 tested). Frame width = panel
+width / zoom. Why the friends got 768 or more is NOT known (no screenshot yet; "it was fine two days ago"
+and "all Owlbear panels look big for them" do not fit a zoom explanation).
+User decision: keep only the 440 x 900 size, drop the compact / tall / wide button, add free sizing.
+- Corner grip (bottom right): pointer travel -> OBR.action.setWidth/setHeight, min 280 x 240, max
+  OBR.viewport size, saved per browser as PREF.w / PREF.h. Old PREF.size is dropped (all start 440 x 900).
+- Other extensions (Tracks 400 wide, Dice 375 x 700, Outliner 250 x 129) also use fixed numbers; Owlbear
+  has no user resizing of its own (docs: only setWidth/setHeight).
+- Verified outside Owlbear only (drag maths, minimum, toolbar fits at 280). NOT verified: how Owlbear
+  follows the pull (smoothness, caps, pointer leaving the panel while shrinking).
