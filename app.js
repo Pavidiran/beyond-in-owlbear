@@ -4,9 +4,9 @@
 // like Chrome and Edge never pass a D&D Beyond login to a page embedded in Owlbear). Rolls arrive through
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.9.4";
+import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.9.5";
 
-const VERSION = "0.9.4";
+const VERSION = "0.9.5";
 const RELAY_MIN = "0.10.0"; // monster search, stat blocks and monster rolls need this Beyond Relay version
 const SIZE_MIN = [280, 240];      // smallest panel the corner grip allows (the toolbar still fits)
 const DDB = "https://www.dndbeyond.com";
@@ -18,7 +18,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 let ME = { id: "", name: "", role: "PLAYER" }, META = {};
 let PREF = { zoom: 1, w: 440, h: 900, char: "", drawer: "" }; // w, h = panel size (pulled with the corner grip); char = the character this player opened last (marked in the list)
 try { Object.assign(PREF, JSON.parse(localStorage.getItem("bio-pref") || "{}")); } catch {}
-delete PREF.size; // the compact / tall / wide presets from before 0.9.4: everyone starts at 440 x 900
+delete PREF.size; // the compact / tall / wide presets from before 0.9.5: everyone starts at 440 x 900
 if (!(PREF.w >= SIZE_MIN[0])) PREF.w = 440;
 if (!(PREF.h >= SIZE_MIN[1])) PREF.h = 900;
 if (!PREF.char && PREF.last) PREF.char = (String(PREF.last).match(/\/characters\/(\d+)/) || [])[1] || ""; // from before 0.9
@@ -363,7 +363,9 @@ function renderBattle() {
 // Monster search results under the add row (D&D Beyond's monster list, through the relay).
 function renderSearch() {
   const s = UI.search;
-  if (UI.pick && UI.pick.name === UI.add.name) return `<div class="muted msr-note">${UI.pick.id ? "From D&amp;D Beyond. After adding, click the name in the list to roll for it." : "Not on your D&amp;D Beyond account: type HP and AC yourself."}</div>`;
+  // A picked monster stays attached while the DM types another name (an NPC with that monster's stat block).
+  if (UI.pick && UI.pick.id) return `<div class="muted msr-note">Stats: <b>${esc(UI.pick.name)}</b> <button class="sm ghost" data-act="mUnpick" title="Remove the stat block and search again">✕</button> You can change the name above. After adding, click the name in the list to roll for it.</div>`;
+  if (UI.pick && UI.pick.name === UI.add.name) return `<div class="muted msr-note">Not on your D&amp;D Beyond account: type HP and AC yourself.</div>`;
   if (!s.q || s.q !== UI.add.name.trim()) return "";
   if (s.err) return `<div class="muted msr-note">${esc(s.err)}</div>`;
   if (s.busy && !s.items.length) return `<div class="muted msr-note">Searching D&amp;D Beyond...</div>`;
@@ -376,6 +378,7 @@ let searchT = null;
 function onSearchInput() {
   clearTimeout(searchT);
   const q = UI.add.name.trim();
+  if (UI.pick && UI.pick.id) return; // renaming a picked monster: no new search, the stat block stays
   if (UI.pick && UI.pick.name !== UI.add.name) UI.pick = null;
   if (q.length < 2 || ME.role !== "GM") { UI.search = { q: "", items: [], busy: false, err: "" }; renderDrawer(); return; }
   searchT = setTimeout(async () => {
@@ -499,6 +502,7 @@ async function onAction(act, el) {
       UI.search = { q: "", items: [], busy: false, err: "" };
       renderDrawer(); break;
     }
+    case "mUnpick": UI.pick = null; renderDrawer(); onSearchInput(); break;
     case "mOpen": await openSheet(ds.id); break;
     case "mClose": closeSheet(); break;
     case "mPage": { const e = UI.sheet && battle().entries.find((x) => x.id === UI.sheet.entryId); const m = e && MON[e.monsterId]; if (m && m.url) window.open(m.url, "_blank"); break; }
@@ -528,12 +532,12 @@ async function onAction(act, el) {
       else { UI.confirmClear = Date.now() + 4000; renderDrawer(); setTimeout(renderDrawer, 4100); }
       break;
     case "bAdd": {
-      const name = $("bName").value.trim() || "Enemy";
+      const name = $("bName").value.trim() || (UI.pick && UI.pick.name) || "Enemy";
       const hp = Math.max(1, parseInt($("bHpN").value, 10) || 1);
       const bonus = parseInt($("bBonus").value, 10) || 0;
       const acIn = parseInt($("bAc").value, 10); const ac = isNaN(acIn) ? null : acIn;
       const count = Math.max(1, Math.min(30, parseInt($("bCount").value, 10) || 1));
-      const monsterId = UI.pick && UI.pick.id && UI.pick.name === name ? UI.pick.id : null;
+      const monsterId = UI.pick && UI.pick.id ? UI.pick.id : null; // the name may differ: an NPC with that monster's stat block
       if (document.activeElement) document.activeElement.blur();
       UI.add = { name: "", hp: "", ac: "", bonus: "", count: "" }; UI.pick = null; UI.search = { q: "", items: [], busy: false, err: "" };
       await updateBattle((b) => {

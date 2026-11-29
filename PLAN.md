@@ -346,3 +346,11 @@ User decision: keep only the 440 x 900 size, drop the compact / tall / wide butt
   has no user resizing of its own (docs: only setWidth/setHeight).
 - Verified outside Owlbear only (drag maths, minimum, toolbar fits at 280). NOT verified: how Owlbear
   follows the pull (smoothness, caps, pointer leaving the panel while shrinking).
+
+## NPC with a monster stat block under its own name: extension 0.9.5 (2026-11-29)
+User wish: the battle list said "Kobold Warrior" for an NPC. Before, changing the name after picking a
+monster dropped the stat block. Now a picked monster (UI.pick with id) stays attached while the name box
+is edited: no new search, line "Stats: <monster> x" under the add row (x = mUnpick: drop it and search
+again). Battle list, stat block header ("Grishnak  Kobold Warrior - CR 1/8") and rolls use the typed name.
+Verified locally with the test relay (pick Kobold Warrior, rename, add, open stat block, unpick); no roll
+was sent in the test. Renaming an entry that is already in the battle list is NOT built.

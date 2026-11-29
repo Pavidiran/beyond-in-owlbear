@@ -83,6 +83,9 @@ shows a new code.
 In the Battle tab, type a monster's name in the add row: matching monsters from D&D Beyond's monster
 list appear (free/basic-rules ones and anything your account can open; others are marked with a lock
 and only fill in the name). Picking one fills HP (D&D Beyond's average), AC and initiative bonus.
+For an NPC with a monster's stat block, pick the monster and then type the NPC's own name over it: the
+stat block stays attached (shown as *Stats: ...* under the add row; ✕ removes it), and the battle list
+and all rolls use the NPC's name.
 Click a monster's name in the battle list to open its stat block: ability checks, saves, skills,
 initiative, attack and damage values are buttons. Each click is rolled by the relay and posted into
 the campaign's D&D Beyond game log as that monster (3D dice in open sheets that show shared dice), so it
