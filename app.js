@@ -5,6 +5,7 @@
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
 import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.9.5";
+import * as Sources from "./sources.js?v=0.9.5"; // monster sources beside D&D Beyond, read by the add-ons in readers/
 
 const VERSION = "0.9.5";
 const RELAY_MIN = "0.10.0"; // monster search, stat blocks and monster rolls need this Beyond Relay version
@@ -367,12 +368,19 @@ function renderSearch() {
   if (UI.pick && UI.pick.id) return `<div class="muted msr-note">Stats: <b>${esc(UI.pick.name)}</b> <button class="sm ghost" data-act="mUnpick" title="Remove the stat block and search again">✕</button> You can change the name above. After adding, click the name in the list to roll for it.</div>`;
   if (UI.pick && UI.pick.name === UI.add.name) return `<div class="muted msr-note">Not on your D&amp;D Beyond account: type HP and AC yourself.</div>`;
   if (!s.q || s.q !== UI.add.name.trim()) return "";
-  if (s.err) return `<div class="muted msr-note">${esc(s.err)}</div>`;
-  if (s.busy && !s.items.length) return `<div class="muted msr-note">Searching D&amp;D Beyond...</div>`;
-  if (!s.items.length) return `<div class="muted msr-note">No monster called “${esc(s.q)}” on D&amp;D Beyond. Add it by hand.</div>`;
-  return `<div class="msr">${s.items.map((x, i) => `<button class="mres${x.locked ? " locked" : ""}" data-act="mPick" data-i="${i}" title="${x.locked ? "Not available on your D&D Beyond account: only the name is filled in" : "Fill in HP, AC and initiative bonus"}">` +
-    `<span class="mn">${esc(x.name)}</span><span class="muted">${x.cr ? `CR ${esc(x.cr)}` : ""}${x.legacy ? " · Legacy" : ""}</span>` +
-    `<span class="mv">${x.locked ? "🔒" : `HP ${x.hp} · AC ${x.ac}`}</span></button>`).join("")}</div>`;
+  const ext = Sources.search(s.q); // the DM's other monster sources (gear settings); empty when there are none
+  const items = s.shown = [...s.items, ...ext.items];
+  const notes = [];
+  if (s.err) notes.push(s.err);
+  if (ext.loading.length) notes.push(`Loading ${ext.loading.join(", ")}...`);
+  notes.push(...ext.errors);
+  if (!s.err && s.busy && !s.items.length) notes.push("Searching D&D Beyond...");
+  if (!items.length && !notes.length) notes.push(`No monster called “${s.q}”${Sources.list().length ? "" : " on D&D Beyond"}. Add it by hand.`);
+  const note = notes.map((n) => `<div class="muted msr-note">${esc(n)}</div>`).join("");
+  if (!items.length) return note;
+  return `<div class="msr">${items.map((x, i) => `<button class="mres${x.locked ? " locked" : ""}" data-act="mPick" data-i="${i}" title="${esc(x.locked ? (x.why ? `No stat block: ${x.why}. Only the name is filled in` : "Not available on your D&D Beyond account: only the name is filled in") : "Fill in HP, AC and initiative bonus")}">` +
+    `<span class="mn">${esc(x.name)}</span><span class="muted">${x.cr ? `CR ${esc(x.cr)}` : ""}${x.legacy ? " · Legacy" : ""}</span>${x.tag ? `<span class="mtag">${esc(x.tag)}</span>` : ""}` +
+    `<span class="mv">${x.locked ? "🔒" : `HP ${x.hp ?? "?"} · AC ${x.ac ?? "?"}`}</span></button>`).join("")}</div>${note}`;
 }
 let searchT = null;
 function onSearchInput() {
@@ -402,9 +410,9 @@ function renderSheet() {
   const entry = UI.sheet && battle().entries.find((e) => e.id === UI.sheet.entryId);
   if (!entry || ME.role !== "GM") { if (!el.hidden) { el.hidden = true; el.innerHTML = ""; el.__html = ""; } UI.sheet = null; return; }
   const m = MON[entry.monsterId];
-  let html = `<div class="mhead"><span class="mt">${esc(entry.name)}</span>${m ? `<span class="muted">${esc(m.name)}${m.cr ? ` · CR ${esc(m.cr)}` : ""}${m.legacy ? " · Legacy" : ""}</span>` : ""}` +
+  let html = `<div class="mhead"><span class="mt">${esc(entry.name)}</span>${m ? `<span class="muted">${esc(m.name)}${m.cr ? ` · CR ${esc(m.cr)}` : ""}${m.legacy ? " · Legacy" : ""}${m.source ? ` · ${esc(m.source)}` : ""}</span>` : ""}` +
     `<span class="spacer"></span>${m && m.url ? `<button class="ic ghost" data-act="mPage" title="D&amp;D Beyond page of this monster (new tab)">↗</button>` : ""}<button class="ic" data-act="mClose" title="Close">×</button></div>`;
-  if (!m) html += `<div class="muted pad">${esc(UI.sheet.err || "Loading the stat block from D&D Beyond...")}</div>`;
+  if (!m) html += `<div class="muted pad">${esc(UI.sheet.err || "Loading the stat block...")}</div>`;
   else {
     const vis = config().monsterHidden ? "Rolls are hidden: only you see them" : "Rolls are visible to everyone";
     html += `<div class="mstat"><b>AC ${esc(entry.ac ?? m.ac)}</b>${m.acNote ? ` <span class="muted">${esc(m.acNote)}</span>` : ""}<i class="sep">·</i>` +
@@ -435,7 +443,7 @@ async function openSheet(entryId) {
   const entry = battle().entries.find((e) => e.id === entryId); if (!entry || !entry.monsterId) return;
   UI.sheet = { entryId }; UI.last = ""; showPicker(false); renderSheet();
   if (MON[entry.monsterId]) return;
-  try { MON[entry.monsterId] = (await relayCall("monster-get", { id: entry.monsterId })).monster; }
+  try { MON[entry.monsterId] = Sources.isOurs(entry.monsterId) ? await Sources.get(entry.monsterId) : (await relayCall("monster-get", { id: entry.monsterId })).monster; }
   catch (e) { if (UI.sheet && UI.sheet.entryId === entryId) UI.sheet.err = `Couldn't load the stat block: ${e.message}`; }
   renderSheet();
 }
@@ -466,6 +474,24 @@ function renderPicker() {
     (openId && ps.some((p) => p.entityId === openId) ? `<div class="pother"><button class="ghost" data-act="pickerClose">Back to the sheet</button></div>` : "");
   if (el.__html !== html) { el.__html = html; el.innerHTML = html; } // unchanged: leave the buttons alone
 }
+// Gear settings: the DM's monster sources beside D&D Beyond (kept in this browser).
+let readersShown = false;
+function renderSources() {
+  const el = $("srcList"); if (!el || $("gm").hidden) return;
+  if (!readersShown) {
+    readersShown = true;
+    Sources.readers().then((rs) => {
+      $("srcReader").innerHTML = rs.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+      $("srcHint").textContent = (rs[0] && rs[0].hint) || "";
+      $("srcReader").onchange = () => { $("srcHint").textContent = (rs.find((r) => r.id === $("srcReader").value) || {}).hint || ""; };
+    }).catch(() => { readersShown = false; });
+  }
+  const html = Sources.list().map((s) => { const st = Sources.status(s.id);
+    return `<div class="srow"><b>${esc(s.name)}</b><span class="muted${st.state === "error" ? " bad" : ""}" title="${esc(s.address)}">${esc(st.text)}</span><span class="spacer"></span>` +
+      `<button class="sm" data-act="srcReload" data-id="${esc(s.id)}" title="Fetch this source again">↻</button><button class="sm" data-act="srcRemove" data-id="${esc(s.id)}" title="Remove this source">×</button></div>`; }).join("") ||
+    `<div class="muted">None yet. Monsters come from D&amp;D Beyond only.</div>`;
+  if (el.__html !== html) { el.__html = html; el.innerHTML = html; }
+}
 function showPicker(on) { $("picker").hidden = !on; renderPicker(); }
 function renderAll() { renderBar(); renderDrawer(); renderPicker(); renderSheet(); showSheet(); }
 
@@ -480,7 +506,7 @@ async function onAction(act, el) {
     case "zoomIn": PREF.zoom = Math.min(1.2, +(PREF.zoom + 0.05).toFixed(2)); savePref(); layout(); break;
     case "openChar": openId = PREF.char = String(ds.id); savePref(); showPicker(false); closeSheet(); showSheet(true); break;
     case "tab": window.open(openId ? `${DDB}/characters/${openId}` : `${DDB}/characters`, "_blank"); break;
-    case "gm": $("campaign").value = config().campaignUrl; $("relayCode").value = config().relayCode || ""; $("mHidden").checked = !!config().monsterHidden; $("gm").hidden = !$("gm").hidden; break;
+    case "gm": $("campaign").value = config().campaignUrl; $("relayCode").value = config().relayCode || ""; $("mHidden").checked = !!config().monsterHidden; $("gm").hidden = !$("gm").hidden; renderSources(); break;
     case "gmClose": $("gm").hidden = true; break;
     case "gmSave": {
       const raw = $("relayCode").value.trim(), code = cleanRelayCode(raw);
@@ -496,12 +522,19 @@ async function onAction(act, el) {
     case "bSort": await updateBattle(sortEntries); break;
     case "bReroll": await updateBattle((b) => { for (const e of b.entries) if (e.kind === "npc") e.init = rollD20() + (e.bonus || 0); sortEntries(b); }); break;
     case "mPick": {
-      const it = UI.search.items[+ds.i]; if (!it) break;
+      const it = (UI.search.shown || UI.search.items)[+ds.i]; if (!it) break;
       UI.add = it.locked ? { ...UI.add, name: it.name } : { name: it.name, hp: String(it.hp ?? ""), ac: String(it.ac ?? ""), bonus: String(it.init ?? ""), count: UI.add.count };
       UI.pick = { id: it.locked ? null : it.id, name: it.name };
       UI.search = { q: "", items: [], busy: false, err: "" };
       renderDrawer(); break;
     }
+    case "srcAdd":
+      try { Sources.add({ name: $("srcName").value, reader: $("srcReader").value, address: $("srcAddr").value }); $("srcName").value = ""; $("srcAddr").value = ""; hint(""); }
+      catch (e) { hint(e.message); }
+      break;
+    case "srcFile": $("srcPick").click(); break;
+    case "srcReload": await Sources.reload(ds.id); break;
+    case "srcRemove": await Sources.remove(ds.id); break;
     case "mUnpick": UI.pick = null; renderDrawer(); onSearchInput(); break;
     case "mOpen": await openSheet(ds.id); break;
     case "mClose": closeSheet(); break;
@@ -510,7 +543,7 @@ async function onAction(act, el) {
       const e = UI.sheet && battle().entries.find((x) => x.id === UI.sheet.entryId); if (!e) break;
       const hidden = !!config().monsterHidden;
       try {
-        const r = await relayCall("monster-roll", { monsterId: e.monsterId, name: e.name, action: ds.action, rollType: ds.type, dice: ds.dice, hidden });
+        const r = await relayCall("monster-roll", { monsterId: Sources.isOurs(e.monsterId) ? "0" : e.monsterId, name: e.name, action: ds.action, rollType: ds.type, dice: ds.dice, hidden });
         const x = (r.roll.rolls || [])[0] || {};
         UI.last = `${e.name}: ${ds.action} ${ds.type === "roll" ? "" : ds.type} → ${x.total} (${x.text})${hidden ? " · hidden" : ""}`.replace(/\s+/g, " ");
         renderSheet();
@@ -591,6 +624,12 @@ async function start() {
     if (ev.data && openId && String(ev.data.entityId) === openId) {
       clearTimeout(refreshT); refreshT = setTimeout(() => showSheet(true), 1500); // one reload after a burst of clicks
     }
+  });
+  Sources.onChange(() => { renderSources(); renderDrawer(); });
+  $("srcPick").addEventListener("change", async (ev) => {
+    const file = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!file) return;
+    try { await Sources.addFile({ name: $("srcName").value, reader: $("srcReader").value, file }); $("srcName").value = ""; hint(""); }
+    catch (e) { hint(`That file could not be added: ${e.message}`); }
   });
   renderAll(); layout(); setupGrip(); await applySize();
   setInterval(() => { renderDrawer(); showSheet(); }, 60000); // relay staleness

@@ -26,6 +26,14 @@
       <input type="text" id="relayCode" placeholder="some-random-words/Ab12Cd34Ef56"></label>
     <label class="chk"><input type="checkbox" id="mHidden"> Monster rolls hidden from players <small>(off: everyone sees them, like player rolls)</small></label>
     <div class="row"><button data-act="gmSave">Save for this room</button><button class="ghost" data-act="gmClose">Close</button></div>
+    <div class="srcs">
+      <div class="srct">Monster sources <small>(beside D&amp;D Beyond; kept in this browser, for your monster search)</small></div>
+      <div id="srcList"></div>
+      <div class="row"><input type="text" id="srcName" placeholder="Name, e.g. My monsters"><select id="srcReader" title="The format of this source"></select></div>
+      <div class="row"><input type="text" id="srcAddr" placeholder="https://... address of the source"><button data-act="srcAdd">Add</button><button class="ghost" data-act="srcFile" title="Add a file from this computer instead of an address">File...</button></div>
+      <small id="srcHint"></small>
+      <input type="file" id="srcPick" accept=".json,application/json" hidden>
+    </div>
   </div>
   <div id="drawer"></div>
   <div class="wrap" id="wrap"><div id="picker" class="picker" hidden></div><div id="msheet" class="msheet" hidden></div><div id="off" class="nosheet" hidden></div><iframe id="frame" allow="clipboard-write" referrerpolicy="no-referrer-when-downgrade"></iframe></div>

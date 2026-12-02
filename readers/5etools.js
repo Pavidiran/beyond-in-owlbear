@@ -121,11 +121,13 @@ function parts(text, out = []) {
       case "dc": put(out, `DC ${seg[1] || seg[0]}`); break;
       case "recharge": put(out, seg[0] && seg[0] !== "6" ? `(Recharge ${seg[0]}–6)` : "(Recharge 6)"); break;
       case "actSave": put(out, `${seg[0].split(",").map((a) => ABIL_NAME[a.trim()] || titleCase(a.trim())).join(" or ")} Saving Throw:`); break;
-      case "actSaveFail": put(out, "Failure:"); break;
+      case "actSaveFail": put(out, `${{ 1: "First ", 2: "Second ", 3: "Third ", 4: "Fourth ", 5: "Fifth " }[seg[0]] || ""}Failure:`); break;
+      case "actSaveFailBy": put(out, `Failure by ${seg[0]} or More:`); break;
+      case "dcYourSpellSave": put(out, seg[0] || "your spell save DC"); break;
       case "actSaveSuccess": put(out, "Success:"); break;
       case "actSaveSuccessOrFail": put(out, "Failure or Success:"); break;
       case "actTrigger": put(out, "Trigger:"); break;
-      case "actResponse": put(out, "Response:"); break;
+      case "actResponse": put(out, seg[0].includes("d") ? "Response—" : "Response:"); break;
       case "chance": put(out, seg[1] || `${seg[0]} percent`); break;
       case "hitYourSpellAttack": put(out, seg[0] || "your spell attack modifier"); break;
       case "quickref": parts(seg[4] || seg[0], out); break;

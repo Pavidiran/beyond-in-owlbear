@@ -164,3 +164,14 @@ input[type="number"]::-webkit-inner-spin-button, input[type="number"]::-webkit-o
 .msheet .mgrp p { margin: 4px 0; line-height: 1.55; }
 button.mroll { padding: 0 5px; font-variant-numeric: tabular-nums; }
 .mgrp button.mroll { color: var(--accent); font-weight: 600; }
+/* gear settings: monster sources beside D&D Beyond */
+.srcs { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; display: grid; gap: 4px; }
+.srcs .srct { font-weight: 600; }
+.srcs small { color: var(--fg2); font-weight: 400; }
+.srcs .row { display: flex; gap: 4px; }
+.srcs .row input[type="text"] { flex: 1; min-width: 0; }
+.srow { display: flex; align-items: center; gap: 6px; }
+.srow .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.srow .bad { color: var(--warn); }
+.mres .mtag { font-size: 10px; color: var(--fg2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
+.srow .spacer { flex: 1; }
