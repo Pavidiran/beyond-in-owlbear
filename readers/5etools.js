@@ -11,8 +11,8 @@ const SKILL_ABIL = { athletics: "str", acrobatics: "dex", "sleight of hand": "de
   survival: "wis", deception: "cha", intimidation: "cha", performance: "cha", persuasion: "cha" };
 // Values a copy does not take over from its original unless it asks for them.
 const NOT_INHERITED = new Set(["page", "otherSources", "referenceSources", "srd", "srd52", "basicRules", "basicRules2024", "reprintedAs",
-  "hasFluff", "hasFluffImages", "hasToken", "tokenCredit", "tokenCustom", "foundryTokenScale", "altArt", "_versions",
-  "legendaryGroup", "environment", "soundClip", "variant", "dragonCastingColor", "familiar"]);
+  "hasFluff", "hasFluffImages", "hasToken", "tokenCredit", "tokenCustom", "foundryTokenScale", "altArt", "_versions"]);
+const NOT_INHERITED_MONSTER = new Set([...NOT_INHERITED, "legendaryGroup", "environment", "soundClip", "variant", "dragonCastingColor", "familiar"]);
 const ENTRY_PROPS = ["action", "bonus", "reaction", "trait", "legendary", "mythic", "variant", "spellcasting",
   "actionHeader", "bonusHeader", "reactionHeader", "legendaryHeader", "mythicHeader"];
 const SIZE_ORDER = ["F", "D", "T", "S", "M", "L", "H", "G", "C", "V"];
@@ -341,7 +341,7 @@ function change(m, prop, c) {
     default: throw new Error(`unknown change "${c.mode}"`);
   }
 }
-function applyCopy(from, to) {
+function applyCopy(from, to, notInherited = NOT_INHERITED_MONSTER) {
   const meta = to._copy;
   const mods = {};
   const addMods = (src) => { for (const [k, v] of Object.entries(src || {})) mods[k] = (mods[k] || []).concat(clone(arr(v))); };
@@ -349,13 +349,13 @@ function applyCopy(from, to) {
   const templates = (meta._templates || []).map((t) => {
     const found = TEMPLATES.find((x) => x.name.toLowerCase().trim() === t.name.toLowerCase().trim() && x.source.toLowerCase().trim() === t.source.toLowerCase().trim());
     if (!found) throw new Error(`template "${t.name}" (${t.source}) is not in this source`);
-    return clone(found);
+    return clone(templateResolved(found));
   });
   templates.forEach((t) => addMods(t.apply && t.apply._mod));
   const ownKeys = new Set(Object.keys(to));
   for (const k of Object.keys(from)) {
     if (to[k] === null) { delete to[k]; continue; }
-    if (to[k] == null && (!NOT_INHERITED.has(k) || (meta._preserve && (meta._preserve["*"] || meta._preserve[k])))) to[k] = from[k];
+    if (to[k] == null && (!notInherited.has(k) || (meta._preserve && (meta._preserve["*"] || meta._preserve[k])))) to[k] = from[k];
   }
   templates.forEach((t) => { for (const [k, v] of Object.entries((t.apply && t.apply._root) || {})) if (!ownKeys.has(k)) to[k] = v; });
   for (const k of Object.keys(mods)) mods[k] = fillVariables(mods[k], to);
@@ -364,6 +364,15 @@ function applyCopy(from, to) {
     for (const p of prop === "*" ? ENTRY_PROPS : [prop === "_" ? null : prop]) for (const c of list) change(to, p, c);
   }
   delete to._copy;
+}
+function templateResolved(t, chain = []) { // a template can itself be a copy of another template
+  if (!t._copy) return t;
+  if (chain.includes(t)) throw new Error(`template "${t.name}" is a copy of itself`);
+  const want = key(t._copy);
+  const parent = TEMPLATES.find((x) => x !== t && key(x) === want);
+  if (!parent) throw new Error(`template "${t.name}" is a copy of "${t._copy.name}", which is not in this source`);
+  applyCopy(clone(templateResolved(parent, [...chain, t])), t, NOT_INHERITED);
+  return t;
 }
 function resolved(id, chain = []) {
   if (DONE.has(id)) return DONE.get(id);
