@@ -372,3 +372,17 @@ one code add-on per format (5e.tools reader as the example); no Open5e.
 - Facts: 5e.tools answers programs with a Cloudflare check and sends no cross-site header; the GitHub copy
   5etools-mirror-3/5etools-src does (data/bestiary/, 114 files, 12 MB). Mirrors 1 and 2 were removed by one
   Wizards of the Coast takedown notice of 2024-08-07.
+
+## Monster sources as a switch list: extension 0.10.1 (2026-12-02)
+User: nobody should type an address for a format that belongs to one source; base readers come with the
+extension; settings for sources with an individual link or account follow when such a reader exists.
+- readers/index.json: each reader names its sources ({ name, address }); the hint field is gone.
+- Gear settings: the name/format/address fields, Add and File... are removed; every offered source is a
+  row with a switch (off by default), its status and a refetch button. Which are on stays in localStorage
+  "bio-sources" with the same ids as in 0.10.0, so a source added by hand in 0.10.0 shows as on.
+- sources.js: offered(), setOn(); add() and addFile() stay for later per-DM sources (no control uses
+  addFile now).
+- Verified locally (outside Owlbear): an entry stored by 0.10.0 shows as on and takes the offered name;
+  off empties the stored list and the kept files; on fetches again and ends at "4684 monsters"; search
+  shows the hits with the source tag; after a page reload nothing is fetched again.
+- Still NOT verified: rolls for these monsters, anything inside real Owlbear.

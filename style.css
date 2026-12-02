@@ -168,8 +168,6 @@ button.mroll { padding: 0 5px; font-variant-numeric: tabular-nums; }
 .srcs { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 6px; display: grid; gap: 4px; }
 .srcs .srct { font-weight: 600; }
 .srcs small { color: var(--fg2); font-weight: 400; }
-.srcs .row { display: flex; gap: 4px; }
-.srcs .row input[type="text"] { flex: 1; min-width: 0; }
 .srow { display: flex; align-items: center; gap: 6px; }
 .srow .muted { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .srow .bad { color: var(--warn); }

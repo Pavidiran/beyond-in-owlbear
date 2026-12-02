@@ -3,6 +3,8 @@
     "id": "5etools",
     "name": "5e.tools format",
     "file": "5etools.js",
-    "hint": "Address of a data folder (the one holding index.json) or of a single monster file, e.g. an export from the 5e.tools Homebrew Builder"
+    "sources": [
+      { "name": "5e.tools", "address": "https://raw.githubusercontent.com/5etools-mirror-3/5etools-src/main/data/bestiary/" }
+    ]
   }
 ]

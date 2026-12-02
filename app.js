@@ -4,11 +4,11 @@
 // like Chrome and Edge never pass a D&D Beyond login to a page embedded in Owlbear). Rolls arrive through
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.10.0";
-import * as Sources from "./sources.js?v=0.10.0"; // monster sources beside D&D Beyond, read by the add-ons in readers/
+import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.10.1";
+import * as Sources from "./sources.js?v=0.10.1"; // monster sources beside D&D Beyond, read by the add-ons in readers/
 
-const VERSION = "0.10.0";
-const RELAY_MIN = "0.10.0"; // monster search, stat blocks and monster rolls need this Beyond Relay version
+const VERSION = "0.10.1";
+const RELAY_MIN = "0.10.1"; // monster search, stat blocks and monster rolls need this Beyond Relay version
 const SIZE_MIN = [280, 240];      // smallest panel the corner grip allows (the toolbar still fits)
 const DDB = "https://www.dndbeyond.com";
 const LOCAL = !OBR.isAvailable;   // opened outside Owlbear: local test mode with a fake room
@@ -19,7 +19,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 let ME = { id: "", name: "", role: "PLAYER" }, META = {};
 let PREF = { zoom: 1, w: 440, h: 900, char: "", drawer: "" }; // w, h = panel size (pulled with the corner grip); char = the character this player opened last (marked in the list)
 try { Object.assign(PREF, JSON.parse(localStorage.getItem("bio-pref") || "{}")); } catch {}
-delete PREF.size; // the compact / tall / wide presets from before 0.10.0: everyone starts at 440 x 900
+delete PREF.size; // the compact / tall / wide presets from before 0.10.1: everyone starts at 440 x 900
 if (!(PREF.w >= SIZE_MIN[0])) PREF.w = 440;
 if (!(PREF.h >= SIZE_MIN[1])) PREF.h = 900;
 if (!PREF.char && PREF.last) PREF.char = (String(PREF.last).match(/\/characters\/(\d+)/) || [])[1] || ""; // from before 0.9
@@ -474,22 +474,22 @@ function renderPicker() {
     (openId && ps.some((p) => p.entityId === openId) ? `<div class="pother"><button class="ghost" data-act="pickerClose">Back to the sheet</button></div>` : "");
   if (el.__html !== html) { el.__html = html; el.innerHTML = html; } // unchanged: leave the buttons alone
 }
-// Gear settings: the DM's monster sources beside D&D Beyond (kept in this browser).
-let readersShown = false;
+// Gear settings: the monster sources beside D&D Beyond that the extension offers, each with a switch
+// (which ones are on is kept in this browser).
+let offerAsked = false, offered = [];
 function renderSources() {
   const el = $("srcList"); if (!el || $("gm").hidden) return;
-  if (!readersShown) {
-    readersShown = true;
-    Sources.readers().then((rs) => {
-      $("srcReader").innerHTML = rs.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
-      $("srcHint").textContent = (rs[0] && rs[0].hint) || "";
-      $("srcReader").onchange = () => { $("srcHint").textContent = (rs.find((r) => r.id === $("srcReader").value) || {}).hint || ""; };
-    }).catch(() => { readersShown = false; });
+  if (!offerAsked) {
+    offerAsked = true;
+    Sources.offered().then((o) => { offered = o; renderSources(); }).catch(() => { offerAsked = false; });
   }
-  const html = Sources.list().map((s) => { const st = Sources.status(s.id);
-    return `<div class="srow"><b>${esc(s.name)}</b><span class="muted${st.state === "error" ? " bad" : ""}" title="${esc(s.address)}">${esc(st.text)}</span><span class="spacer"></span>` +
-      `<button class="sm" data-act="srcReload" data-id="${esc(s.id)}" title="Fetch this source again">↻</button><button class="sm" data-act="srcRemove" data-id="${esc(s.id)}" title="Remove this source">×</button></div>`; }).join("") ||
-    `<div class="muted">None yet. Monsters come from D&amp;D Beyond only.</div>`;
+  const on = Sources.list();
+  const rows = [...offered, ...on.filter((s) => !offered.some((o) => o.id === s.id))];
+  const html = rows.map((s) => { const isOn = on.some((x) => x.id === s.id); const st = isOn ? Sources.status(s.id) : { state: "off", text: "off" };
+    return `<div class="srow"><label class="chk"><input type="checkbox" data-src="${esc(s.id)}"${isOn ? " checked" : ""}><b>${esc(s.name)}</b></label>` +
+      `<span class="muted${st.state === "error" ? " bad" : ""}" title="${esc(s.address)}">${esc(st.state === "idle" ? "on" : st.text)}</span><span class="spacer"></span>` +
+      (isOn ? `<button class="sm" data-act="srcReload" data-id="${esc(s.id)}" title="Fetch this source again">↻</button>` : "") + `</div>`; }).join("") ||
+    `<div class="muted">${offerAsked && !offered.length ? "Loading..." : "None"}</div>`;
   if (el.__html !== html) { el.__html = html; el.innerHTML = html; }
 }
 function showPicker(on) { $("picker").hidden = !on; renderPicker(); }
@@ -528,13 +528,7 @@ async function onAction(act, el) {
       UI.search = { q: "", items: [], busy: false, err: "" };
       renderDrawer(); break;
     }
-    case "srcAdd":
-      try { Sources.add({ name: $("srcName").value, reader: $("srcReader").value, address: $("srcAddr").value }); $("srcName").value = ""; $("srcAddr").value = ""; hint(""); }
-      catch (e) { hint(e.message); }
-      break;
-    case "srcFile": $("srcPick").click(); break;
     case "srcReload": await Sources.reload(ds.id); break;
-    case "srcRemove": await Sources.remove(ds.id); break;
     case "mUnpick": UI.pick = null; renderDrawer(); onSearchInput(); break;
     case "mOpen": await openSheet(ds.id); break;
     case "mClose": closeSheet(); break;
@@ -626,10 +620,9 @@ async function start() {
     }
   });
   Sources.onChange(() => { renderSources(); renderDrawer(); });
-  $("srcPick").addEventListener("change", async (ev) => {
-    const file = ev.target.files && ev.target.files[0]; ev.target.value = ""; if (!file) return;
-    try { await Sources.addFile({ name: $("srcName").value, reader: $("srcReader").value, file }); $("srcName").value = ""; hint(""); }
-    catch (e) { hint(`That file could not be added: ${e.message}`); }
+  $("srcList").addEventListener("change", (ev) => {
+    const t = ev.target; if (!t.dataset || !t.dataset.src) return;
+    Sources.setOn(t.dataset.src, t.checked).catch((e) => { hint(e.message); renderSources(); });
   });
   renderAll(); layout(); setupGrip(); await applySize();
   setInterval(() => { renderDrawer(); showSheet(); }, 60000); // relay staleness

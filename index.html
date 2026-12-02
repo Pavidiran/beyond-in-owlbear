@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Beyond in Owlbear</title>
   <link rel="icon" href="icon.svg">
-  <link rel="stylesheet" href="style.css?v=0.10.0">
+  <link rel="stylesheet" href="style.css?v=0.10.1">
 </head>
 <body>
   <div class="bar" id="bar">
@@ -27,12 +27,8 @@
     <label class="chk"><input type="checkbox" id="mHidden"> Monster rolls hidden from players <small>(off: everyone sees them, like player rolls)</small></label>
     <div class="row"><button data-act="gmSave">Save for this room</button><button class="ghost" data-act="gmClose">Close</button></div>
     <div class="srcs">
-      <div class="srct">Monster sources <small>(beside D&amp;D Beyond; kept in this browser, for your monster search)</small></div>
+      <div class="srct">Monster sources <small>(beside D&amp;D Beyond; switched on per browser, for your monster search)</small></div>
       <div id="srcList"></div>
-      <div class="row"><input type="text" id="srcName" placeholder="Name, e.g. My monsters"><select id="srcReader" title="The format of this source"></select></div>
-      <div class="row"><input type="text" id="srcAddr" placeholder="https://... address of the source"><button data-act="srcAdd">Add</button><button class="ghost" data-act="srcFile" title="Add a file from this computer instead of an address">File...</button></div>
-      <small id="srcHint"></small>
-      <input type="file" id="srcPick" accept=".json,application/json" hidden>
     </div>
   </div>
   <div id="drawer"></div>
@@ -40,6 +36,6 @@
   <div id="toast" class="toast" hidden></div>
   <div id="gripCover" class="gripcover" hidden></div>
   <div id="grip" class="grip" title="Pull to size the panel"></div>
-  <script type="module" src="app.js?v=0.10.0"></script>
+  <script type="module" src="app.js?v=0.10.1"></script>
 </body>
 </html>

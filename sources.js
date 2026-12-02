@@ -1,5 +1,5 @@
-// Monster sources beside D&D Beyond. The DM lists sources in the gear settings (kept in this browser);
-// each source names a reader from the readers/ folder. A reader is a small add-on that understands one
+// Monster sources beside D&D Beyond. The DM switches sources on in the gear settings (kept in this
+// browser); the sources on offer come with their reader in readers/index.json. A reader is a small add-on that understands one
 // file format and runs in its own worker (readers/box.js). Nothing here knows any format: this file
 // fetches the source's files for the reader, keeps them in the browser, and checks what comes back.
 const LS = "bio-sources";      // [{ id, name, reader, address }]
@@ -26,12 +26,32 @@ function checkAddress(address) {
   if (u.protocol !== "https:" && !(u.protocol === "http:" && u.hostname === "localhost")) throw new Error("The address must start with https://");
   return /\.json$/i.test(u.pathname) || u.pathname.endsWith("/") ? u.href : `${u.href}/`;
 }
+const idOf = (reader, href) => hash(`${reader}|${href}`);
 export function add({ name, reader, address }) {
   const href = checkAddress(String(address || "").trim());
-  const src = { id: hash(`${reader}|${href}`), name: String(name || "").trim().slice(0, 30) || new URL(href).hostname, reader, address: href };
+  const src = { id: idOf(reader, href), name: String(name || "").trim().slice(0, 30) || new URL(href).hostname, reader, address: href };
   save([...list().filter((s) => s.id !== src.id), src]);
   start(src); changed();
   return src;
+}
+// The sources the extension offers: each reader in readers/index.json names the sources it is made for.
+// A source is "on" when it is in this browser's list.
+export async function offered() {
+  const out = [];
+  for (const r of await readers()) for (const s of r.sources || []) {
+    let href; try { href = checkAddress(String(s.address || "").trim()); } catch { continue; }
+    out.push({ id: idOf(r.id, href), name: String(s.name || r.name || "").trim().slice(0, 30) || new URL(href).hostname, reader: r.id, address: href });
+  }
+  const l = list(); let renamed = false; // a source switched on earlier carries the offered name
+  for (const s of l) { const o = out.find((x) => x.id === s.id); if (o && o.name !== s.name) { s.name = o.name; renamed = true; } }
+  if (renamed) save(l);
+  return out;
+}
+export async function setOn(id, on) {
+  if (!on) return remove(id);
+  const s = (await offered()).find((x) => x.id === id);
+  if (!s) throw new Error("That source is no longer offered");
+  add(s);
 }
 export async function addFile({ name, reader, file }) {
   const text = await file.text();

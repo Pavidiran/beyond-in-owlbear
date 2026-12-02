@@ -95,15 +95,16 @@ shown as text (its dice are clickable). Without a running relay, monster search 
 
 ### Other monster sources (extension 0.10+)
 
-The gear settings have a section *Monster sources*: add a source by name, address and format (or pick a
-file from the computer). Its monsters then appear in the Battle tab's search below the D&D Beyond ones,
-with the source's name as a tag, and open the same stat block with roll buttons. The list is kept in the
-DM's browser; the relay is not involved in reading sources.
+The gear settings have a section *Monster sources*: a list of the sources the extension offers, each
+with a switch (off until the DM switches it on; nothing is typed). A source that is on is fetched once
+and kept in the browser; its monsters then appear in the Battle tab's search below the D&D Beyond ones,
+with the source's name as a tag, and open the same stat block with roll buttons. Which sources are on is
+kept in the DM's browser; the relay is not involved in reading sources.
 
-Formats are understood by *readers*: small add-ons in the `readers/` folder, one per format (see
-`readers/README.md`). Each runs in its own browser worker, apart from the panel. The first reader is for
-the 5e.tools format (a data folder, or a single file such as an export from its Homebrew Builder). A web
-source must be on a host that allows reading from another website.
+A source and its format belong together: formats are understood by *readers*, small add-ons in the
+`readers/` folder, one per format, and each reader names its sources in `readers/index.json` (see
+`readers/README.md`). Each reader runs in its own browser worker, apart from the panel. The first reader
+is for the 5e.tools format. A source must be on a host that allows reading from another website.
 
 Not verified yet: rolls for these monsters. They have no D&D Beyond number, so the panel sends the
 stand-in number 0 to the relay; whether D&D Beyond accepts such a roll is untested.
