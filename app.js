@@ -4,10 +4,10 @@
 // like Chrome and Edge never pass a D&D Beyond login to a page embedded in Owlbear). Rolls arrive through
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.9.5";
-import * as Sources from "./sources.js?v=0.9.5"; // monster sources beside D&D Beyond, read by the add-ons in readers/
+import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.10.0";
+import * as Sources from "./sources.js?v=0.10.0"; // monster sources beside D&D Beyond, read by the add-ons in readers/
 
-const VERSION = "0.9.5";
+const VERSION = "0.10.0";
 const RELAY_MIN = "0.10.0"; // monster search, stat blocks and monster rolls need this Beyond Relay version
 const SIZE_MIN = [280, 240];      // smallest panel the corner grip allows (the toolbar still fits)
 const DDB = "https://www.dndbeyond.com";
@@ -19,7 +19,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 let ME = { id: "", name: "", role: "PLAYER" }, META = {};
 let PREF = { zoom: 1, w: 440, h: 900, char: "", drawer: "" }; // w, h = panel size (pulled with the corner grip); char = the character this player opened last (marked in the list)
 try { Object.assign(PREF, JSON.parse(localStorage.getItem("bio-pref") || "{}")); } catch {}
-delete PREF.size; // the compact / tall / wide presets from before 0.9.5: everyone starts at 440 x 900
+delete PREF.size; // the compact / tall / wide presets from before 0.10.0: everyone starts at 440 x 900
 if (!(PREF.w >= SIZE_MIN[0])) PREF.w = 440;
 if (!(PREF.h >= SIZE_MIN[1])) PREF.h = 900;
 if (!PREF.char && PREF.last) PREF.char = (String(PREF.last).match(/\/characters\/(\d+)/) || [])[1] || ""; // from before 0.9

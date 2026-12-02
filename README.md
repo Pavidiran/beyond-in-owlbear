@@ -93,5 +93,20 @@ appears in D&D Beyond and in Owlbear like any other roll. Monster rolls are visi
 default; *Monster rolls hidden from players* in the gear settings makes them DM-only. Multiattack is
 shown as text (its dice are clickable). Without a running relay, monster search and rolls are unavailable.
 
+### Other monster sources (extension 0.10+)
+
+The gear settings have a section *Monster sources*: add a source by name, address and format (or pick a
+file from the computer). Its monsters then appear in the Battle tab's search below the D&D Beyond ones,
+with the source's name as a tag, and open the same stat block with roll buttons. The list is kept in the
+DM's browser; the relay is not involved in reading sources.
+
+Formats are understood by *readers*: small add-ons in the `readers/` folder, one per format (see
+`readers/README.md`). Each runs in its own browser worker, apart from the panel. The first reader is for
+the 5e.tools format (a data folder, or a single file such as an export from its Homebrew Builder). A web
+source must be on a host that allows reading from another website.
+
+Not verified yet: rolls for these monsters. They have no D&D Beyond number, so the panel sends the
+stand-in number 0 to the relay; whether D&D Beyond accepts such a roll is untested.
+
 Settings and the D&D Beyond login stay in `beyond-relay.json` next to the program. Unofficial
 D&D Beyond feed: may break when D&D Beyond changes things.

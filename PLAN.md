@@ -354,3 +354,21 @@ is edited: no new search, line "Stats: <monster> x" under the add row (x = mUnpi
 again). Battle list, stat block header ("Grishnak  Kobold Warrior - CR 1/8") and rolls use the typed name.
 Verified locally with the test relay (pick Kobold Warrior, rename, add, open stat block, unpick); no roll
 was sent in the test. Renaming an entry that is already in the battle list is NOT built.
+
+## Monster sources beside D&D Beyond, read by add-ons: extension 0.10.0 (2026-12-02)
+User's design: relay untouched; no format rules in the main code; a readers/ folder in the extension with
+one code add-on per format (5e.tools reader as the example); no Open5e.
+- readers/5etools.js, readers/box.js (worker a reader runs in), readers/index.json, readers/README.md (the
+  reader standard and the common stat block), sources.js (source list in localStorage "bio-sources", files
+  kept in Cache API "bio-sources-v1", fetches files for readers, checks everything a reader returns).
+- Panel: gear section "Monster sources"; Battle search lists hits from all sources with a source tag;
+  battle entries of such monsters carry monsterId "x:<source id>:<monster id>".
+- Verified: the reader's copy resolution equals the 5e.tools site's own for all 4,684 monsters (1,146
+  copies), run inside the site's page on its own data; action/trait texts equal the site's plain text for
+  23,085 of 23,121 entries (the 3 notations behind the rest fixed afterwards); local panel flow
+  add source > search > pick > add > stat block.
+- NOT verified: rolls (stand-in monsterId "0" to the relay; D&D Beyond's reaction unknown), the File...
+  button, anything inside real Owlbear.
+- Facts: 5e.tools answers programs with a Cloudflare check and sends no cross-site header; the GitHub copy
+  5etools-mirror-3/5etools-src does (data/bestiary/, 114 files, 12 MB). Mirrors 1 and 2 were removed by one
+  Wizards of the Coast takedown notice of 2024-08-07.
