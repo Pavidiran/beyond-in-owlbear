@@ -42,7 +42,7 @@ for _s in (sys.stdout, sys.stderr):  # Windows consoles default to a legacy code
     except Exception:
         pass
 
-VERSION = "0.11.2"
+VERSION = "0.11.3"
 DDB = "https://www.dndbeyond.com"
 AUTH_URL = "https://auth-service.dndbeyond.com/v1/cobalt-token"
 WS_URL = "wss://game-log-api-live.dndbeyond.com/v1"
@@ -528,6 +528,125 @@ def kill_stale_tunnel():
     CF_PIDFILE.unlink(missing_ok=True)
 
 
+# A new tunnel name does not exist for the first seconds (measured 2026-12-03: "no such name" at 0 s, there
+# at 2 s). "No such name" may be kept for 60 s by every name cache that hears it (the zone says so), and on
+# the DM's PC a question asked that early kept failing for 60-100 s: the slow first connections. So the
+# relay code is only shown once the name exists and a request through it reaches this relay, and the check
+# must not go through the PC's own name service: it asks the zone's name servers directly and then
+# connects by IP.
+TUNNEL_WAIT = 60  # seconds
+PUBLIC_DNS = ("1.1.1.1", "8.8.8.8")
+_ZONE_NS = []
+
+
+def _dns_name(buf, pos):
+    out, jumped, end = [], False, pos
+    while True:
+        n = buf[pos]
+        if n == 0:
+            pos += 1
+            break
+        if n & 0xC0 == 0xC0:
+            if not jumped:
+                end = pos + 2
+            pos, jumped = ((n & 0x3F) << 8) | buf[pos + 1], True
+            continue
+        out.append(buf[pos + 1:pos + 1 + n].decode("ascii", "replace"))
+        pos += 1 + n
+    return ".".join(out), (end if jumped else pos)
+
+
+def dns_ask(server, name, qtype, recurse, timeout=2.0):
+    """One question over UDP to one name server. Returns the answers: IPs (type 1, A) or names (type 2, NS)."""
+    import socket, struct
+    q = struct.pack(">HHHHHH", secrets.randbelow(65536), 0x0100 if recurse else 0, 1, 0, 0, 0)
+    q += b"".join(bytes([len(p)]) + p.encode() for p in name.rstrip(".").split(".")) + b"\0" + struct.pack(">HH", qtype, 1)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(timeout)
+        s.sendto(q, (server, 53))
+        buf, _ = s.recvfrom(4096)
+    _flags, qd, an = struct.unpack(">HHH", buf[2:8])
+    pos = 12
+    for _ in range(qd):
+        _, pos = _dns_name(buf, pos)
+        pos += 4
+    out = []
+    for _ in range(an):
+        _, pos = _dns_name(buf, pos)
+        typ, _cls, _ttl, ln = struct.unpack(">HHIH", buf[pos:pos + 10])
+        pos += 10
+        if typ == 1 and ln == 4:
+            out.append(socket.inet_ntoa(buf[pos:pos + 4]))
+        elif typ == 2:
+            out.append(_dns_name(buf, pos)[0])
+        pos += ln
+    return out
+
+
+def zone_servers():
+    """Addresses of the name servers that hold the tunnel names (asked once per run from a public resolver)."""
+    if not _ZONE_NS:
+        for pub in PUBLIC_DNS:
+            try:
+                for n in dns_ask(pub, "trycloudflare.com", 2, True):
+                    _ZONE_NS.extend(dns_ask(pub, n, 1, True)[:1])
+            except Exception:
+                continue
+            if _ZONE_NS:
+                break
+    return _ZONE_NS
+
+
+def tunnel_answers(host):
+    """True when the name exists at its own name servers and a request through it reaches this relay (its
+    own refusal page comes back: an address under /s/ without this run's secret is always refused).
+    None when the name servers can't be asked from here."""
+    import socket, ssl
+    servers = zone_servers()
+    if not servers:
+        return None
+    ips = []
+    for ns in servers[:2]:
+        try:
+            ips = dns_ask(ns, host, 1, False)
+            break
+        except Exception:
+            continue
+    else:
+        return None
+    if not ips:
+        return False
+    try:
+        with socket.create_connection((ips[0], 443), timeout=6) as raw, \
+                ssl.create_default_context().wrap_socket(raw, server_hostname=host) as s:
+            s.sendall(f"GET /s/ping HTTP/1.1\r\nHost: {host}\r\nUser-Agent: {UA}\r\nConnection: close\r\n\r\n".encode())
+            data = b""
+            while len(data) < 8000:
+                chunk = s.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+    except Exception:
+        return False
+    return b"Beyond Relay" in data
+
+
+async def tunnel_wait(url):
+    """Waits until the new address answers. Returns a short note for the log."""
+    host, t0, blind = url.split("//", 1)[1], time.time(), 0
+    while time.time() - t0 < TUNNEL_WAIT:
+        ok = await asyncio.to_thread(tunnel_answers, host)
+        if ok:
+            return f"answered after {round(time.time() - t0)} s"
+        if ok is None:
+            blind += 1
+            if blind >= 3:  # no way to ask from this network: give the name a moment, then show the code
+                await asyncio.sleep(4)
+                return "could not be checked from this network"
+        await asyncio.sleep(1)
+    return f"no answer through it within {TUNNEL_WAIT} s; showing the code anyway"
+
+
 async def run_tunnel(port):
     """Keeps a quick tunnel to the local endpoint open; restarts it (with a new address) if it drops."""
     kill_stale_tunnel()
@@ -553,8 +672,9 @@ async def run_tunnel(port):
                     break
                 m = TUNNEL_RE.search(line.decode(errors="replace"))
                 if m and m.group(0) != TUNNEL["url"]:
+                    note = await tunnel_wait(m.group(0))  # the code is only shown once the address answers
                     TUNNEL["url"] = m.group(0)
-                    log(f"Public address ready: {TUNNEL['url']}")
+                    log(f"Public address ready: {TUNNEL['url']} ({note})")
                     emit("code", relay_code())
             await proc.wait()
         except asyncio.CancelledError:
@@ -617,17 +737,28 @@ def normalize(m):
 
 
 # ---------------------------------------------------------------- monsters (D&D Beyond's monster service)
-# Public, no login. accessType per monster id: 1 = full stats, anything else = not available to this
-# account (name only; HP/AC come back as 0). Lookups (CR -> proficiency bonus, stat/skill/movement names)
-# come from D&D Beyond's own config. Parsing coverage measured over all 668 free monsters (see PLAN.md).
+# Asked with the DM's login (the same access key the sheets use). accessType per monster id, measured
+# 2026-12-03: 1 = free, 2 = the DM's own homebrew monster, 3 = from a book the account can open; all three
+# come with full stats. 4 = not available to this account (name only; HP/AC come back as 0). Without a
+# login only 1 is open and homebrew monsters are not found at all. Lookups (CR -> proficiency bonus,
+# stat/skill/movement names) come from D&D Beyond's own config. Parsing coverage measured over all 668
+# free monsters (see PLAN.md).
+OPEN_ACCESS = (1, 2, 3)
 MONSTER_API = "https://monster-service.dndbeyond.com/v1/Monster"
 CONFIG_URL = f"{DDB}/api/config/json"
 _LOOKUPS = {}
 _MONSTERS = {}  # id -> raw monster, for this run
 
 
-def http_json(url, timeout=20):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json"})
+def http_json(url, timeout=20, login=False):
+    headers = {"User-Agent": UA, "Accept": "application/json"}
+    cobalt = (STATE.get("cfg") or {}).get("cobalt") if login else None
+    if cobalt:
+        try:
+            headers["Authorization"] = f"Bearer {cached_token(cobalt)}"
+        except Exception as e:  # no access key right now: ask without login (free monsters only)
+            log(f"Monster request without login: {e!r}")
+    req = urllib.request.Request(url, headers=headers)
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode())
 
@@ -670,11 +801,11 @@ def monster_search(q):
     q = (q or "").strip()
     if len(q) < 2:
         return {"ok": True, "items": []}
-    j = http_json(f"{MONSTER_API}?search={quote(q)}&skip=0&take=30")
+    j = http_json(f"{MONSTER_API}?search={quote(q)}&skip=0&take=30", login=True)
     acc = j.get("accessType") or {}
     items = []
     for m in j.get("data") or []:
-        free = acc.get(str(m.get("id"))) == 1
+        free = acc.get(str(m.get("id"))) in OPEN_ACCESS and bool(m.get("stats"))
         if free:
             _MONSTERS[str(m["id"])] = m
         items.append({"id": str(m.get("id")), "name": m.get("name") or "?", "cr": cr_text(m.get("challengeRatingId")),
@@ -719,6 +850,8 @@ def entries(fragment):
         text = _plain(raw)
         if name and text.startswith(name):
             text = text[len(name):].lstrip(". ").strip()
+        if not name and not text:  # an empty paragraph, e.g. a blank last line in a homebrew monster
+            continue
         rc = RECHARGE_RE.search(name)
         out.append({"name": name, "parts": segments(text), "recharge": int(rc.group(1)) if rc else None})
     return out
@@ -756,10 +889,10 @@ def monster_get(mid):
         return {"ok": False, "error": "no monster id"}
     m = _MONSTERS.get(mid)
     if not m:
-        j = http_json(f"{MONSTER_API}/{mid}")
+        j = http_json(f"{MONSTER_API}/{mid}", login=True)
         acc = j.get("accessType")
         m = j.get("data") or {}
-        if (isinstance(acc, dict) and acc.get(mid) not in (None, 1)) or not m.get("stats"):
+        if (isinstance(acc, dict) and acc.get(mid) not in (None,) + OPEN_ACCESS) or not m.get("stats"):
             return {"ok": False, "error": "this monster is not available to you on D&D Beyond"}
         _MONSTERS[mid] = m
     return {"ok": True, "monster": monster_sheet(m)}

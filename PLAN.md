@@ -386,3 +386,25 @@ extension; settings for sources with an individual link or account follow when s
   off empties the stored list and the kept files; on fetches again and ends at "4684 monsters"; search
   shows the hits with the source tag; after a page reload nothing is fetched again.
 - Still NOT verified: rolls for these monsters, anything inside real Owlbear.
+
+## Relay 0.11.3: monster search with the DM's login; code shown when the address answers (2026-12-03)
+Why: the user wants an NPC = existing monster + own action (Blepp = Kobold Warrior + Booming Blade). Made as a
+homebrew monster on D&D Beyond; the relay did not find it. And: first connections sometimes took 80-100 s.
+- Measured (monster service): without login only accessType 1 (free) has data and homebrew is not found.
+  With the access key (Bearer, no cookie needed): 1 = free, 2 = the DM's own homebrew, 3 = from a book the
+  account can open, all with full stats (58 of 102 hits in five searches became open); 4 = locked, no data.
+  A homebrew monster's text arrives without the editor's [rollable] markup; the existing text reader made
+  Booming Blade into hit +4, 1d4+2 piercing, 1d8 thunder. A blank last paragraph gave an empty action: skipped now.
+- Relay: http_json(login=True) for search and get; OPEN_ACCESS = (1, 2, 3); entries() skips empty paragraphs.
+- Measured (tunnel): the name of a new quick tunnel is "no such name" at 0 s and existed after 2 s in one run,
+  8 s in another. The zone's "no such name" answer may be cached 60 s (SOA minimum 60). A question asked through
+  this PC's name service right at 0 s kept failing for more than 60 s; asked only after the name existed it
+  resolved at once and a panel-style wss connection through the tunnel took 0.09 s.
+- Relay: tunnel_wait() before the code is shown: asks the zone's own name servers directly (UDP, found once
+  through 1.1.1.1 / 8.8.8.8), then requests /s/ping by IP and waits for the relay's own refusal page. It never
+  asks the PC's name service. Cap 60 s; if the name servers can't be asked, the code is shown after a short wait.
+  The log line "Public address ready" now says how long it took.
+- The relay log (2026-11-08 to 12-03) showed no tunnel errors; first connection 6-44 s after the address on 14
+  starts, 84 s and 96 s on two starts (12-02, 12-03). Not known: whether on those two the name was late or
+  something asked early. A friend's own relay shares nothing with this one.
+- NOT verified: a roll posted as a homebrew monster in a real session; the macOS/Linux builds.

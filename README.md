@@ -76,13 +76,21 @@ computer, so the relay opens a free Cloudflare "quick tunnel" (no account, no do
 temporary public https address. The relay downloads Cloudflare's helper on first start (checksum
 verified) unless it is already installed. Only clients that know the code's secret part get in.
 Cloudflare gives quick tunnels no uptime guarantee; if one drops, the relay opens a new one and
-shows a new code.
+shows a new code. From relay 0.11.3 the code is shown only once the new address really answers (a few
+seconds): a browser that asks for the address before it exists is told "no such name" and may keep
+that answer for a minute or more, which made some first connections slow.
 
 ### Monsters (relay 0.10+)
 
 In the Battle tab, type a monster's name in the add row: matching monsters from D&D Beyond's monster
-list appear (free/basic-rules ones and anything your account can open; others are marked with a lock
-and only fill in the name). Picking one fills HP (D&D Beyond's average), AC and initiative bonus.
+list appear. From relay 0.11.3 the search is made with the DM's login, so it opens the free/basic-rules
+monsters, the monsters of books the DM's account can open, and the DM's own homebrew monsters (before
+0.11.3: the free ones only). Others are marked with a lock and only fill in the name. Picking one fills
+HP (D&D Beyond's average), AC and initiative bonus.
+A custom NPC with its own actions (say, a Kobold Warrior that also has Booming Blade) is a homebrew
+monster on D&D Beyond: create it there from the monster as template and write the extra action into the
+Actions box in the same shape as the existing ones ("Melee Attack Roll: +4 ... Hit: 4 (1d4 + 2) Piercing
+damage"). It is then found by its name, and the attack bonus and each dice expression become buttons.
 For an NPC with a monster's stat block, pick the monster and then type the NPC's own name over it: the
 stat block stays attached (shown as *Stats: ...* under the add row; ✕ removes it), and the battle list
 and all rolls use the NPC's name.
