@@ -135,8 +135,9 @@ for sheets on [play5e.net](https://play5e.net), a free character builder.
   tab like the others, with the site's name beside the class ("Fighter 1 · play5e"): hit points,
   conditions, exhaustion, inspiration and death saves as the sheet reports them. An initiative roll puts
   the character into the battle tracker like any other player character. There are no DM hit point
-  buttons (nothing can be written back to the other site), and the hit point maximum shows only after the
-  first healing or damage on the sheet. Armor class, passive scores and speed stay empty: play5e works
+  buttons (nothing can be written back to the other site), and until the first healing or damage on
+  the sheet only the current hit points are shown as a number (no bar, no maximum: play5e sends the maximum
+  only then). Armor class, passive scores and speed stay empty: play5e works
   them out on its own pages and does not send them.
 - A character is listed from the moment its sheet joins and leaves the Party tab when the sheet
   disconnects (tab closed, left the game, module switched off). Its battle row stays until the DM removes it.

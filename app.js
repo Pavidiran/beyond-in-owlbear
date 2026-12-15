@@ -4,11 +4,11 @@
 // like Chrome and Edge never pass a D&D Beyond login to a page embedded in Owlbear). Rolls arrive through
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl, flattenRoll, guestRoll, guestChars, isGuest } from "./shared.js?v=0.11.2";
-import * as Sources from "./sources.js?v=0.11.2"; // monster sources beside D&D Beyond, read by the add-ons in readers/
-import * as Guests from "./guests.js?v=0.11.2"; // guest players (sheet on another site); they run in the background page, see guestCmd
+import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl, flattenRoll, guestRoll, guestChars, isGuest } from "./shared.js?v=0.11.3";
+import * as Sources from "./sources.js?v=0.11.3"; // monster sources beside D&D Beyond, read by the add-ons in readers/
+import * as Guests from "./guests.js?v=0.11.3"; // guest players (sheet on another site); they run in the background page, see guestCmd
 
-const VERSION = "0.11.2";
+const VERSION = "0.11.3";
 const RELAY_MIN = "0.10.1"; // monster search, stat blocks and monster rolls need this Beyond Relay version
 const SIZE_MIN = [280, 240];      // smallest panel the corner grip allows (the toolbar still fits)
 const DDB = "https://www.dndbeyond.com";
@@ -267,8 +267,8 @@ const pcHp = (entityId) => party().find((p) => p.entityId === String(entityId)) 
 function hpBadge(p) {
   if (!p) return "";
   if (p.source && p.hp == null) return "";
-  if (p.source && !p.max && p.hp > 0) // the other site has not said the maximum yet
-    return `<span class="php ok" title="${esc(p.name)}: ${p.hp} HP${p.temp ? ` +${p.temp} temp` : ""} (maximum not known yet)"><span class="hbar"><i style="width:100%"></i></span>${p.hp} HP${p.temp ? `<span class="tmp">+${p.temp}</span>` : ""}</span>`;
+  if (p.source && !p.max && p.hp > 0) // the other site has not said the maximum yet: the number alone, no bar (a bar would be a guess)
+    return `<span class="php" title="${esc(p.name)}: ${p.hp} HP${p.temp ? ` +${p.temp} temp` : ""} (maximum not known yet)">${p.hp} HP${p.temp ? `<span class="tmp">+${p.temp}</span>` : ""}</span>`;
   const pct = p.max ? Math.max(0, Math.min(100, Math.round((100 * p.hp) / p.max))) : 0;
   const cls = p.dead ? "dead" : p.hp <= 0 ? "zero" : pct <= 33 ? "low" : pct <= 66 ? "mid" : "ok";
   const txt = p.dead ? "dead" : p.hp <= 0 ? (p.stable ? "0 · stable" : "0 · dying") : `${p.hp}/${p.max}`;
