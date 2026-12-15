@@ -490,3 +490,12 @@ hit point buttons.
   dead older address every 5 s like the extension, opened a socket to the new address 155 ms after "ready". Not
   reproduced on this PC in that browser; the relay log has one case today of 4 min 45 s between "ready" and
   "Owlbear connected". The relay does not log failed tries and the extension keeps no timing, so the cause is open.
+
+## Roll names with a note at the end: extension 0.11.4 (2026-12-15)
+- Found while making the guide's screenshots: with the Poisoned condition the sheet names its rolls
+  "Strength (disadvantage: Poisoned)" and "Initiative (disadvantage: Poisoned)" (payload seen, mode "disadvantage").
+  The module took the whole text as the name, so such an initiative roll did not reach the battle tracker and a
+  check was shown as a plain roll. readLabel() now cuts notes of the forms "(exhaustion -N)" and
+  "(advantage: ...)" / "(disadvantage: ...)" from the end.
+- Verified locally with the real sheet: initiative with Poisoned updates the battle row; "str check" in the log.
+- docs/play5e-guide.pdf (+ .html, img/): a three-page guide with screenshots from the local test page.

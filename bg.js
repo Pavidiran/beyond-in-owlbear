@@ -5,8 +5,8 @@
 // puts characters into the battle tracker when they roll initiative, keeps the relay status in the room,
 // and runs the guest modules (players whose sheet is on another site, see guests/README.md).
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, LOG_MAX, HIDDEN_LOG, POST_ROLL_MIN, verAtLeast, uid, campaignIdOf, flattenRoll, sortEntries, emptyBattle, describe, relayUrl, guestRoll, guestChars } from "./shared.js?v=0.11.3";
-import * as Guests from "./guests.js?v=0.11.3";
+import { NS, KEYS, LOG_MAX, HIDDEN_LOG, POST_ROLL_MIN, verAtLeast, uid, campaignIdOf, flattenRoll, sortEntries, emptyBattle, describe, relayUrl, guestRoll, guestChars } from "./shared.js?v=0.11.4";
+import * as Guests from "./guests.js?v=0.11.4";
 
 let role = "PLAYER", ws = null, wsUrl = "", relayCampaign = "", relayVersion = "", retry = null, lastRelay = "", beat = null;
 

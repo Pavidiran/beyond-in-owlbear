@@ -4,11 +4,11 @@
 // like Chrome and Edge never pass a D&D Beyond login to a page embedded in Owlbear). Rolls arrive through
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl, flattenRoll, guestRoll, guestChars, isGuest } from "./shared.js?v=0.11.3";
-import * as Sources from "./sources.js?v=0.11.3"; // monster sources beside D&D Beyond, read by the add-ons in readers/
-import * as Guests from "./guests.js?v=0.11.3"; // guest players (sheet on another site); they run in the background page, see guestCmd
+import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl, flattenRoll, guestRoll, guestChars, isGuest } from "./shared.js?v=0.11.4";
+import * as Sources from "./sources.js?v=0.11.4"; // monster sources beside D&D Beyond, read by the add-ons in readers/
+import * as Guests from "./guests.js?v=0.11.4"; // guest players (sheet on another site); they run in the background page, see guestCmd
 
-const VERSION = "0.11.3";
+const VERSION = "0.11.4";
 const RELAY_MIN = "0.10.1"; // monster search, stat blocks and monster rolls need this Beyond Relay version
 const SIZE_MIN = [280, 240];      // smallest panel the corner grip allows (the toolbar still fits)
 const DDB = "https://www.dndbeyond.com";

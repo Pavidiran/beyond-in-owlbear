@@ -86,8 +86,10 @@ const SKILLS = ["Acrobatics", "Animal Handling", "Arcana", "Athletics", "Decepti
   "Medicine", "Nature", "Perception", "Performance", "Persuasion", "Religion", "Sleight of Hand", "Stealth", "Survival"];
 const DAMAGE = ["acid", "bludgeoning", "cold", "fire", "force", "lightning", "necrotic", "piercing", "poison", "psychic", "radiant", "slashing", "thunder"];
 export function readLabel(text) {
-  const label = String(text).replace(/ \(exhaustion [−-]\d+\)$/, "");
-  let m;
+  // The sheet adds why a roll was changed at the end of its name: "Strength (disadvantage: Poisoned)",
+  // "Athletics (exhaustion −1)" (both seen). Those notes are not part of what was rolled.
+  let label = String(text), m;
+  for (let cut; (cut = label.replace(/ \((?:exhaustion [−-]\d+|(?:dis)?advantage: [^()]*)\)$/, "")) !== label;) label = cut;
   if (label === "Initiative") return { kind: "initiative", what: "Initiative" };
   if ((m = label.match(/^(.+) save$/)) && ABILITIES.includes(m[1])) return { kind: "save", what: m[1] };
   if ((m = label.match(/^(.+) attack$/))) return { kind: "attack", what: m[1] };

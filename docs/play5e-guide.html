@@ -4,91 +4,123 @@
 <meta charset="utf-8">
 <title>Beyond in Owlbear: playing with a play5e sheet</title>
 <style>
-  @page { size: A4; margin: 16mm 16mm 14mm; }
+  @page { size: A4; margin: 15mm 16mm 13mm; }
   * { box-sizing: border-box; }
-  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.4pt; line-height: 1.42; color: #1c1b22; margin: 0; }
+  body { font-family: "Segoe UI", Arial, sans-serif; font-size: 10.3pt; line-height: 1.42; color: #1c1b22; margin: 0; }
   h1 { font-size: 21pt; margin: 0 0 2pt; letter-spacing: -0.2pt; }
-  .sub { color: #5b5870; margin: 0 0 12pt; font-size: 10.5pt; }
+  .sub { color: #5b5870; margin: 0 0 10pt; font-size: 10.5pt; }
   .ver { display: inline-block; background: #efeafc; color: #4b2fb3; border-radius: 4pt; padding: 1pt 6pt; font-size: 9pt; font-weight: 600; margin-right: 4pt; }
-  h2 { font-size: 12.5pt; margin: 14pt 0 5pt; color: #4b2fb3; }
+  h2 { font-size: 12.5pt; margin: 13pt 0 5pt; color: #4b2fb3; break-after: avoid; }
   p { margin: 0 0 6pt; }
-  .cols { display: flex; gap: 12pt; }
-  .card { flex: 1; border: 1pt solid #d9d5e8; border-radius: 6pt; padding: 9pt 11pt 6pt; break-inside: avoid; }
-  .card h3 { margin: 0 0 5pt; font-size: 11pt; }
-  .who { display: inline-block; background: #4b2fb3; color: #fff; border-radius: 3pt; padding: 0 6pt; font-size: 8.5pt; font-weight: 700; margin-right: 5pt; vertical-align: 1pt; }
-  .who.p { background: #0f766e; }
   ol, ul { margin: 0 0 6pt; padding-left: 15pt; }
   li { margin-bottom: 3pt; }
   b.ui { font-weight: 600; background: #f3f2f7; border: 0.6pt solid #dcd9e6; border-radius: 3pt; padding: 0 3pt; white-space: nowrap; }
-  code { font-family: Consolas, monospace; font-size: 9.4pt; background: #f3f2f7; border-radius: 3pt; padding: 0 3pt; }
+  .step { break-inside: avoid; margin-bottom: 10pt; }
+  .step h3 { margin: 0 0 4pt; font-size: 11.2pt; break-after: avoid; }
+  .num { display: inline-block; width: 15pt; height: 15pt; line-height: 15pt; text-align: center; border-radius: 50%; background: #4b2fb3; color: #fff; font-size: 9pt; font-weight: 700; margin-right: 5pt; vertical-align: 1pt; }
+  .who { display: inline-block; background: #4b2fb3; color: #fff; border-radius: 3pt; padding: 0 6pt; font-size: 8.5pt; font-weight: 700; margin-right: 5pt; vertical-align: 1pt; }
+  .who.p { background: #0f766e; }
+  figure { margin: 5pt 0 0; break-inside: avoid; }
+  figure img { display: block; width: 100%; border: 0.8pt solid #cfcbe0; border-radius: 5pt; }
+  figcaption { font-size: 8.6pt; color: #6d6a80; margin-top: 3pt; }
+  .pair { display: flex; gap: 10pt; align-items: flex-start; }
+  .pair figure { flex: 1; }
+  .side { display: flex; gap: 12pt; align-items: flex-start; break-inside: avoid; }
+  .side > div { flex: 1; }
+  .side figure { flex: 1.25; margin-top: 0; }
   table { border-collapse: collapse; width: 100%; margin: 2pt 0 6pt; break-inside: avoid; }
   th, td { text-align: left; vertical-align: top; padding: 4pt 7pt; border-bottom: 0.6pt solid #e2dfee; }
   th { font-size: 9pt; color: #5b5870; font-weight: 600; border-bottom: 1pt solid #c9c4dd; }
-  td:first-child { width: 27%; font-weight: 600; }
+  td:first-child { width: 29%; font-weight: 600; }
   .note { background: #fff8e6; border-left: 3pt solid #e0a100; border-radius: 3pt; padding: 6pt 9pt; margin: 8pt 0; break-inside: avoid; }
-  .foot { margin-top: 12pt; color: #6d6a80; font-size: 8.6pt; border-top: 0.6pt solid #e2dfee; padding-top: 5pt; }
-  h2, h3 { break-after: avoid; }
+  .foot { margin-top: 10pt; color: #6d6a80; font-size: 8.6pt; border-top: 0.6pt solid #e2dfee; padding-top: 5pt; }
 </style>
 </head>
 <body>
 
 <h1>Playing with a play5e sheet</h1>
-<p class="sub"><span class="ver">Extension 0.11.3</span><span class="ver">Beyond Relay 0.12.0</span> Beyond in Owlbear, update of 15 December 2026</p>
+<p class="sub"><span class="ver">Extension 0.11.4</span><span class="ver">Beyond Relay 0.12.0</span> Beyond in Owlbear, update of 15 December 2026</p>
 
 <p>A player whose character sheet is on <b>play5e.net</b> instead of D&amp;D Beyond can now play in the same Owlbear room.
-They roll on their own play5e sheet; the rolls show up in Owlbear and in D&amp;D Beyond's game log, and the character appears in the Party and Battle tabs.
+They roll on their own play5e sheet; the rolls show up in Owlbear and are sent to D&amp;D Beyond's game log, and the character appears in the Party and Battle tabs.
 The player installs nothing and needs no account.</p>
 
 <h2>Once, before the session</h2>
 <ul>
-  <li><b>Owlbear:</b> press <b class="ui">Ctrl</b> + <b class="ui">F5</b>. The panel title must say <b>v0.11.3</b>.</li>
+  <li><b>Owlbear:</b> press <b class="ui">Ctrl</b> + <b class="ui">F5</b>. The panel title must say <b>v0.11.4</b>.</li>
   <li><b>Beyond Relay:</b> use version <b>0.12.0</b> or newer (github.com/Pavidiran/beyond-in-owlbear, Releases). Start it and paste its code in the gear settings as usual.
       An older relay still works, but the play5e rolls then show only in Owlbear, not in D&amp;D Beyond.</li>
 </ul>
 
 <h2>Every session</h2>
-<div class="cols">
-  <div class="card">
-    <h3><span class="who">DM</span>Open the door</h3>
-    <ol>
-      <li>Open the panel's settings (gear icon).</li>
-      <li>Under <b class="ui">Guest players</b>, switch <b class="ui">play5e</b> on.</li>
-      <li>After a few seconds a <b>code</b> and a <b>join link</b> appear. Press <b class="ui">Copy join link</b> and send it to the player.</li>
-      <li>When the player has joined, the line says <i>connected: </i>and the character's name.</li>
-    </ol>
-  </div>
-  <div class="card">
-    <h3><span class="who p">Player</span>Join with the sheet</h3>
-    <ol>
-      <li>Open the join link in a normal browser tab. The code is already filled in.<br>
-          (Without the link: play5e.net, <b class="ui">Join a game</b>, type the code.)</li>
-      <li>Pick the character, enter a name, press <b class="ui">Join</b>.</li>
-      <li>The sheet shows the table's name and <b>live</b>. Keep this tab open and roll on the sheet as always.</li>
-    </ol>
+
+<div class="step">
+  <h3><span class="num">1</span><span class="who">DM</span>Switch play5e on and send the link</h3>
+  <p>Open the panel's settings (gear icon). Under <b class="ui">Guest players</b>, switch <b class="ui">play5e</b> on.
+     After a few seconds a code and a join link appear. Press <b class="ui">Copy join link</b> and send the link to the player.</p>
+  <figure><img src="img/1-settings.png" alt="Gear settings with the play5e switch on, a code and a join link">
+    <figcaption>Gear settings: play5e is on and waiting for the player. The code is new each time you switch it on.</figcaption></figure>
+</div>
+
+<div class="step">
+  <h3><span class="num">2</span><span class="who p">Player</span>Open the link and join</h3>
+  <p>Open the join link in a normal browser tab. The code is already filled in. Pick the character, enter a name and press <b class="ui">Join</b>.
+     (Without the link: play5e.net, <b class="ui">Join a game</b>, type the code.)
+     The sheet then shows the table's name and <b>live</b> under the character's name. Keep this tab open and roll on the sheet as always.</p>
+  <div class="pair">
+    <figure style="flex:0.62"><img src="img/2-join.png" alt="play5e Join a game page with code, character and name">
+      <figcaption>play5e: the join page, opened through the link.</figcaption></figure>
+    <figure><img src="img/3-sheet.png" alt="play5e character sheet showing the table name and live">
+      <figcaption>play5e: the sheet after joining. "live" beside the table's name means it is connected.</figcaption></figure>
   </div>
 </div>
 
+<div class="step">
+  <h3><span class="num">3</span><span class="who">DM</span>Check the settings line</h3>
+  <p>When the player has joined, the line beside play5e changes from <i>waiting for the player</i> to <i>connected:</i> and the character's name. That is all; from here on everything happens by itself.</p>
+</div>
+
 <h2>What the DM and the table see</h2>
-<table>
-  <tr><th>Where</th><th>What appears</th></tr>
-  <tr><td>Rolls tab</td><td>Every roll from the play5e sheet at once, with the pop-up: checks, saves, attacks, damage, healing, initiative. Advantage and disadvantage show both dice.</td></tr>
-  <tr><td>D&amp;D Beyond game log</td><td>The same roll under the character's name (needs relay 0.12.0). An advantage roll appears there as the kept die, with "(advantage)" in its name.</td></tr>
-  <tr><td>Party tab</td><td>A card like the other characters, with the source beside the class, for example "Fighter 1 · play5e": hit points, temporary hit points, conditions, exhaustion, inspiration, death saves.</td></tr>
-  <tr><td>Battle tab</td><td>When the player rolls Initiative on their sheet, the character joins the order as a player row, like a D&amp;D Beyond character.</td></tr>
-</table>
+
+<div class="step">
+  <h3>Rolls tab</h3>
+  <p>Every roll from the play5e sheet appears at once, with the usual pop-up: checks, saves, attacks, damage, healing, initiative.
+     Advantage and disadvantage show the kept die and the dropped one. With relay 0.12.0 the same roll is sent to D&amp;D Beyond's game log under the character's name
+     (an advantage roll goes there as the kept die, with "(advantage)" in its name).</p>
+  <figure><img src="img/4-rolls.png" alt="Rolls tab with three rolls from the play5e character">
+    <figcaption>Rolls from the play5e character Testo: initiative and a Strength check with disadvantage, and weapon damage.</figcaption></figure>
+</div>
+
+<div class="step">
+  <h3>Party tab</h3>
+  <p>The character gets a card like the others, with the source beside the class ("Fighter 1 · play5e"):
+     hit points, temporary hit points, conditions, exhaustion, inspiration and death saves, as the play5e sheet reports them.</p>
+  <figure><img src="img/5-party.png" alt="Party tab with two D&amp;D Beyond characters and one play5e character">
+    <figcaption>Two D&amp;D Beyond characters and, below them, the play5e character: no hit point buttons, no armor class line.</figcaption></figure>
+</div>
+
+<div class="side">
+  <div>
+    <h3 style="margin:0 0 4pt;font-size:11.2pt">Battle tab</h3>
+    <p>When the player rolls <b>Initiative</b> on their sheet, the character joins the order as a player row, like a D&amp;D Beyond character, with its conditions and hit points.</p>
+    <p>Rolling initiative again updates the row. The row stays until the DM removes it with ×.</p>
+  </div>
+  <figure><img src="img/6-battle.png" alt="Battle tab with the play5e character in the initiative order">
+    <figcaption>Testo rolled 3 and is last in the order.</figcaption></figure>
+</div>
 
 <div class="note">
   <b>Different from D&amp;D Beyond characters</b>
   <ul style="margin-bottom:0">
     <li><b>No hit point buttons.</b> Nothing can be written back to play5e; the player changes hit points on their own sheet.</li>
     <li><b>No armor class, passive scores or speed.</b> play5e calculates these on the player's screen and does not send them.</li>
-    <li><b>Hit point maximum comes later.</b> After joining you see the current hit points as a number ("12 HP"). After the first healing or damage on the sheet it becomes "8/12" with the bar.</li>
+    <li><b>Hit point maximum comes later.</b> After joining you see the current hit points as a number ("12 HP"). After the first healing or damage on the sheet it becomes "10/12" with the bar.</li>
   </ul>
 </div>
 
 <h2>Good to know</h2>
 <ul>
-  <li><b>In the party while connected.</b> A character is listed from the moment its sheet joins and leaves the Party tab when the sheet disconnects. Its Battle row stays until the DM removes it with ×.</li>
+  <li><b>In the party while connected.</b> A character is listed from the moment its sheet joins and leaves the Party tab when the sheet disconnects.</li>
   <li><b>Reloads are fine.</b> The code stays the same when the DM reloads Owlbear, and the sheet reconnects by itself in about ten seconds. A player who reloads their sheet is back in a few seconds.</li>
   <li><b>Switching play5e off ends the session.</b> The sheet tells the player the DM ended it. The next switch-on gives a new code and link.</li>
   <li><b>It runs in the DM's browser</b> while the Owlbear room is open. If the DM has the room open in two tabs, only one of them hosts; the other says so.</li>
@@ -97,13 +129,13 @@ The player installs nothing and needs no account.</p>
 <h2>If something is off</h2>
 <table>
   <tr><th>You see</th><th>What to do</th></tr>
-  <tr><td>No code appears</td><td>The line under play5e shows an error text instead. Switch it off and on again; if it stays, play5e may be unreachable.</td></tr>
+  <tr><td>No code appears</td><td>The line beside play5e shows an error text instead. Switch it off and on again; if it stays, play5e may be unreachable.</td></tr>
   <tr><td>"waiting for the player" and the sheet never says live</td><td>The player's network may block direct connections (some school and company networks). Try another network, for example a phone hotspot.</td></tr>
   <tr><td>Rolls in Owlbear but not in D&amp;D Beyond</td><td>Check that Beyond Relay is 0.12.0 or newer and connected (green dot in the panel).</td></tr>
   <tr><td>"play5e changed how its sheets talk"</td><td>play5e was updated and the extension needs an update before it can read rolls again.</td></tr>
 </table>
 
-<p class="foot">play5e.net is an independent free site with no official interface for this; a change on their side can stop this feature until the extension is updated.
+<p class="foot">The panel screenshots are from a test room with example characters. play5e.net is an independent free site with no official interface for this; a change on their side can stop this feature until the extension is updated.
 Tested with a play5e sheet on 15 December 2026; spell rolls and more than one play5e character at once have not been tested yet.</p>
 
 </body>
