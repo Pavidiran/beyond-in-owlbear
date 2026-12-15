@@ -14,7 +14,7 @@
 //   await guest.start(name)   opens a session (or picks up the one still running) -> state "open" with a code
 //   await guest.end()         ends it for good; the code stops working
 //
-//   state  { state: "idle" | "starting" | "open", code, link, players: [{ id, name, player, hp, temp, max }], note, error }
+//   state  { state: "idle" | "starting" | "open", code, link, players: [{ id, name, player, cls, hp, temp, max, conditions, insp, ds }], note, error }
 //   roll   the one shape every guest module hands over; it is described in README.md beside this file
 
 import { WORDS, HASH, TESTED } from "./play5e-words.js";
@@ -143,7 +143,7 @@ export function create({ onState = () => {}, onRoll = () => {}, onEvent = () => 
   const keys = new Map(); // "user:keyId" -> the other device's public key
   const st = { state: "idle", code: null, link: null, players: [], note: "", error: "" };
   const tell = (change) => {
-    Object.assign(st, change, { players: [...players.values()].filter((p) => p.name).map((p) => ({ id: p.characterId, name: p.name, player: p.player, hp: p.hp, temp: p.temp, max: p.max })) });
+    Object.assign(st, change, { players: [...players.values()].filter((p) => p.name).map(view) });
     onState({ ...st });
   };
 
@@ -189,7 +189,7 @@ export function create({ onState = () => {}, onRoll = () => {}, onEvent = () => 
     players.get(m.from)?.pc.close();
     const pc = new RTCPeerConnection({ iceServers: STUN });
     const dc = pc.createDataChannel("campaign", { negotiated: true, id: 0, ordered: true });
-    const p = { pc, dc, userId: m.userId, name: "", player: "", characterId: "", hp: null, temp: 0, max: null, parts: new Map() };
+    const p = { pc, dc, userId: m.userId, name: "", player: "", characterId: "", sheet: {}, max: null, parts: new Map() };
     players.set(m.from, p);
     const gone = () => {
       if (players.get(m.from) !== p) return;
@@ -266,30 +266,46 @@ export function create({ onState = () => {}, onRoll = () => {}, onEvent = () => 
     if (m[0] !== "n" || !Array.isArray(m[2])) return;
     if (m[1] === "b") { // a batch: [number, changes to the sheet, things that happened]
       const [seq, changes, events] = m[2];
-      const before = `${p.name}|${p.hp}|${p.temp}|${p.max}`;
-      // A change is [path, value]. The whole sheet comes with an empty path; hit points come as
-      // ["hitPoints", "current" | "temporary"] (seen in the test session). Everything else is left alone.
+      const before = JSON.stringify(view(p));
+      // A change is [path, value]: the whole sheet comes with an empty path, later changes with the path of
+      // the part that changed, e.g. ["hitPoints", "current"], ["conditions"], ["inspiration"] (seen in the
+      // test sessions). Only the parts named in KEPT are kept; the rest of the sheet is not stored.
       for (const c of Array.isArray(changes) ? changes : []) {
         if (!Array.isArray(c) || !Array.isArray(c[0]) || c.length < 2) continue;
         const [path, value] = c;
-        if (path.length === 0 && value && typeof value === "object") { p.name = String(value.name ?? p.name).slice(0, 60); hitPoints(p, value.hitPoints); }
-        else if (path.length === 1 && path[0] === "hitPoints") hitPoints(p, value);
-        else if (path.length === 2 && path[0] === "hitPoints") hitPoints(p, { [path[1]]: value });
+        if (path.length === 0 && value && typeof value === "object") { for (const k of KEPT) if (k in value) p.sheet[k] = value[k]; }
+        else if (KEPT.includes(path[0]) && path.length <= 3 && path.every((k) => typeof k === "string" || Number.isInteger(k))) {
+          let at = p.sheet;
+          for (const k of path.slice(0, -1)) { if (!at[k] || typeof at[k] !== "object") at[k] = {}; at = at[k]; }
+          at[path[path.length - 1]] = value;
+        }
       }
+      if (typeof p.sheet.name === "string" && p.sheet.name) p.name = p.sheet.name.slice(0, 60);
       if (Array.isArray(events) && events.length) {
         send(p, ["n", "a", [seq, [], []]]); // "got them", as the site's DM table answers
         for (const ev of events) happened(p, ev);
       }
-      if (before !== `${p.name}|${p.hp}|${p.temp}|${p.max}`) tell({});
+      if (before !== JSON.stringify(view(p))) tell({});
     }
   }
 
-  // The sheet stores current and temporary hit points; the maximum is worked out by the site's rules and
-  // only arrives inside a healing or damage event, so it is unknown until the first one.
-  function hitPoints(p, h) {
-    if (!h || typeof h !== "object") return;
-    if (Number.isFinite(h.current)) p.hp = h.current;
-    if (Number.isFinite(h.temporary)) p.temp = h.temporary;
+  // What the DM's party list gets about a connected character. The sheet sends what the player chose and
+  // the state of play (hit points, conditions, inspiration, death saves, exhaustion); numbers the site works
+  // out from its rules (armor class, passive scores, speed, the hit point maximum) are not sent. The maximum
+  // arrives inside a healing or damage event, so it is unknown until the first one.
+  const KEPT = ["name", "classes", "hitPoints", "conditions", "inspiration", "deathSaves", "exhaustion"];
+  const readable = (id) => (/^[a-z]+(-[a-z]+)*$/.test(id) ? id.split("-").map((w) => w[0].toUpperCase() + w.slice(1)).join(" ") : "Level");
+  function view(p) {
+    const s = p.sheet, h = s.hitPoints && typeof s.hitPoints === "object" ? s.hitPoints : {}, d = s.deathSaves && typeof s.deathSaves === "object" ? s.deathSaves : {};
+    const conditions = (Array.isArray(s.conditions) ? s.conditions : []).filter((c) => typeof c === "string" && c).slice(0, 20);
+    if (Number.isFinite(s.exhaustion) && s.exhaustion > 0) conditions.push(`Exhaustion ${s.exhaustion}`);
+    return {
+      id: p.characterId, name: p.name, player: p.player,
+      cls: (Array.isArray(s.classes) ? s.classes : []).filter((c) => c && typeof c.classId === "string" && Number.isFinite(c.level)).map((c) => `${readable(c.classId)} ${c.level}`).join(" / "),
+      hp: Number.isFinite(h.current) ? h.current : null, temp: Number.isFinite(h.temporary) ? h.temporary : 0, max: p.max,
+      conditions, insp: s.inspiration === true,
+      ds: [Number.isFinite(d.successes) ? d.successes : 0, Number.isFinite(d.failures) ? d.failures : 0],
+    };
   }
 
   function happened(p, row) {
@@ -298,8 +314,7 @@ export function create({ onState = () => {}, onRoll = () => {}, onEvent = () => 
     const at = typeof time === "string" ? timeOf(time) : null;
     if (kind === "hp") {
       if (Number.isFinite(payload.max)) p.max = payload.max;
-      if (Number.isFinite(payload.hpAfter)) p.hp = payload.hpAfter;
-      if (Number.isFinite(payload.tempAfter)) p.temp = payload.tempAfter;
+      tell({});
     }
     // A roll with no dice is the sheet's note about something done ("Used Second Wind"), not a roll.
     if (kind === "roll" && Array.isArray(payload.detail) && payload.detail.length && typeof payload.label === "string" && Number.isFinite(payload.total)) {

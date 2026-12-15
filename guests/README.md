@@ -35,7 +35,11 @@ export function create({ onState, onRoll, onEvent, log }) {
     code: "U2WD-RQ6H" | null,      // what the player has to enter on the other site, if anything
     link: "https://…" | null,      // a link that does the same with one click
     players: [{ id, name, player,  // connected right now: the site's id of the character, its name, the player's name
-                hp, temp, max }],  // hit points as the site reports them; null while a value is not known
+                cls,               // class and level as text, e.g. "Fighter 1"
+                hp, temp, max,     // hit points as the site reports them; null while a value is not known
+                conditions,        // names, e.g. ["Prone", "Exhaustion 2"]
+                insp,              // inspiration: true / false
+                ds }],             // death saves: [successes, failures]
     note: "", error: "" }
   ```
 
@@ -67,7 +71,8 @@ export function create({ onState, onRoll, onEvent, log }) {
 ## What happens to the players
 
 While a module is on, its connected players are written into the room (`guest-party`, next to the party read
-from D&D Beyond), so everyone sees them in the Party tab with their hit points. A guest's id in the room is
+from D&D Beyond), so everyone sees them in the Party tab like the other characters, with the site's name
+beside the class. Shown is only what the site reports; a value it does not report stays empty. A guest's id in the room is
 `guest:<module>:<character id>`; the DM's hit point buttons are not shown for guests, because nothing can be
 written back to the other site. An initiative roll puts the guest into the battle tracker as a player
 character, the same way a D&D Beyond character joins.

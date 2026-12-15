@@ -4,11 +4,11 @@
 // like Chrome and Edge never pass a D&D Beyond login to a page embedded in Owlbear). Rolls arrive through
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl, flattenRoll, guestRoll, guestChars, isGuest } from "./shared.js?v=0.11.1";
-import * as Sources from "./sources.js?v=0.11.1"; // monster sources beside D&D Beyond, read by the add-ons in readers/
-import * as Guests from "./guests.js?v=0.11.1"; // guest players (sheet on another site); they run in the background page, see guestCmd
+import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl, flattenRoll, guestRoll, guestChars, isGuest } from "./shared.js?v=0.11.2";
+import * as Sources from "./sources.js?v=0.11.2"; // monster sources beside D&D Beyond, read by the add-ons in readers/
+import * as Guests from "./guests.js?v=0.11.2"; // guest players (sheet on another site); they run in the background page, see guestCmd
 
-const VERSION = "0.11.1";
+const VERSION = "0.11.2";
 const RELAY_MIN = "0.10.1"; // monster search, stat blocks and monster rolls need this Beyond Relay version
 const SIZE_MIN = [280, 240];      // smallest panel the corner grip allows (the toolbar still fits)
 const DDB = "https://www.dndbeyond.com";
@@ -260,19 +260,15 @@ function renderLog() {
 
 // Party hit points come from D&D Beyond through the relay (read-only; players change HP in their own sheet).
 const party = () => (META[KEYS.party] || {}).chars || [];
-// Guest players (sheet on another site) connected right now, written by the DM's background page. Their
-// hit points are what the other site reports: read-only here, and the maximum may not be known yet.
+// Characters whose sheet is on another site, connected right now (written by the DM's background page).
+// They carry `source` (the site's name). What they show is what that site reports: read-only here.
 const guestParty = () => (META[KEYS.guestParty] || {}).chars || [];
 const pcHp = (entityId) => party().find((p) => p.entityId === String(entityId)) || guestParty().find((p) => p.entityId === String(entityId));
 function hpBadge(p) {
   if (!p) return "";
-  if (p.guest) {
-    if (p.hp == null) return "";
-    const gp = p.max ? Math.max(0, Math.min(100, Math.round((100 * p.hp) / p.max))) : 100;
-    const gc = p.hp <= 0 ? "zero" : !p.max ? "ok" : gp <= 33 ? "low" : gp <= 66 ? "mid" : "ok";
-    const gt = p.max ? `${p.hp}/${p.max}` : `${p.hp} HP`;
-    return `<span class="php ${gc}" title="${esc(p.name)}: ${gt}${p.temp ? ` +${p.temp} temp` : ""}${p.max ? "" : " (maximum not known yet)"}"><span class="hbar"><i style="width:${gp}%"></i></span>${gt}${p.temp ? `<span class="tmp">+${p.temp}</span>` : ""}</span>`;
-  }
+  if (p.source && p.hp == null) return "";
+  if (p.source && !p.max && p.hp > 0) // the other site has not said the maximum yet
+    return `<span class="php ok" title="${esc(p.name)}: ${p.hp} HP${p.temp ? ` +${p.temp} temp` : ""} (maximum not known yet)"><span class="hbar"><i style="width:100%"></i></span>${p.hp} HP${p.temp ? `<span class="tmp">+${p.temp}</span>` : ""}</span>`;
   const pct = p.max ? Math.max(0, Math.min(100, Math.round((100 * p.hp) / p.max))) : 0;
   const cls = p.dead ? "dead" : p.hp <= 0 ? "zero" : pct <= 33 ? "low" : pct <= 66 ? "mid" : "ok";
   const txt = p.dead ? "dead" : p.hp <= 0 ? (p.stable ? "0 · stable" : "0 · dying") : `${p.hp}/${p.max}`;
@@ -317,9 +313,7 @@ const condChips = (p) => (p && p.conditions && p.conditions.length) ? `<span cla
 function renderPartyTab() {
   const ps = party(), gs = guestParty();
   if (!ps.length && !gs.length) return `<div class="muted pad">The party appears here while the DM's Beyond Relay is running.</div>`;
-  const guests = gs.map((p) => `<div class="pcard"><div class="pline"><span class="pn guest" title="Guest: the sheet is on ${esc(p.guest)}${p.player ? `, played by ${esc(p.player)}` : ""}">${esc(p.name)}</span>` +
-    `<span class="muted pcls">guest · ${esc(p.guest)}</span>${hpBadge(p)}</div></div>`).join("");
-  return guests + ps.map((p) => {
+  return [...ps, ...gs].map((p) => {
     const stats = [
       p.ac != null ? `<b>AC ${esc(p.ac)}</b>` : "",
       p.pp != null ? `<span title="Passive Perception / Insight / Investigation">Passive ${esc(p.pp)} · ${esc(p.pins)} · ${esc(p.pinv)}</span>` : "",
@@ -328,8 +322,10 @@ function renderPartyTab() {
       ...(p.senses || []).map((x) => `<span>${esc(x)}</span>`),
       p.insp ? `<span class="insp" title="Inspiration">★ Inspiration</span>` : "",
     ].filter(Boolean).join("<i class='sep'>·</i>");
-    return `<div class="pcard"><div class="pline"><span class="pn" data-act="openChar" data-id="${esc(p.entityId)}" title="Open this sheet">${esc(p.name)}</span>` +
-      `<span class="muted pcls">${esc(p.cls || "")}</span>${hpBadge(p)}${pcControls(p.entityId)}</div>` +
+    const name = p.source ? `<span class="pn src" title="The sheet is on ${esc(p.source)}${p.player ? `, played by ${esc(p.player)}` : ""}">${esc(p.name)}</span>`
+      : `<span class="pn" data-act="openChar" data-id="${esc(p.entityId)}" title="Open this sheet">${esc(p.name)}</span>`;
+    return `<div class="pcard"><div class="pline">${name}` +
+      `<span class="muted pcls">${esc([p.cls, p.source].filter(Boolean).join(" · "))}</span>${hpBadge(p)}${pcControls(p.entityId)}</div>` +
       `<div class="pstats">${stats}${condChips(p)}${deathSaves(p)}</div></div>`;
   }).join("");
 }

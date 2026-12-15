@@ -37,7 +37,9 @@ const num = (v) => (Number.isFinite(v) ? Math.round(v) : null);
 // What a module reports about itself, cut down to the shape in guests/README.md.
 function cleanState(s) {
   const players = (Array.isArray(s.players) ? s.players : []).slice(0, 12).filter((p) => p && p.name)
-    .map((p) => ({ id: text(p.id, 80), name: text(p.name, 60), player: text(p.player, 60), hp: num(p.hp), temp: num(p.temp) ?? 0, max: num(p.max) }));
+    .map((p) => ({ id: text(p.id, 80), name: text(p.name, 60), player: text(p.player, 60), cls: text(p.cls, 60), hp: num(p.hp), temp: num(p.temp) ?? 0, max: num(p.max),
+                   conditions: (Array.isArray(p.conditions) ? p.conditions : []).slice(0, 21).map((c) => text(c, 40)).filter(Boolean), insp: p.insp === true,
+                   ds: [0, 1].map((i) => Math.max(0, Math.min(3, num((p.ds || [])[i]) ?? 0))) }));
   return { state: ["idle", "starting", "open"].includes(s.state) ? s.state : "idle", code: s.code ? text(s.code, 40) : null, link: s.link ? text(s.link, 300) : null,
            players, note: text(s.note, 300), error: text(s.error, 300) };
 }

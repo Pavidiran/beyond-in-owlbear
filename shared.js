@@ -6,14 +6,15 @@ export const KEYS = {
   battle: `${NS}/battle`,  // { round, turn, entries: [{ id, kind: "pc"|"npc", entityId?, monsterId?, name, init, hp?, maxHp?, ac?, bonus? }] }
   relay: `${NS}/relay`,    // { connected, note, campaignId, t }
   party: `${NS}/party`,    // { chars: [{ entityId, name, hp, max, temp, dead, stable }], t }  read from D&D Beyond by the relay
-  guestParty: `${NS}/guest-party`, // { chars: [{ entityId, name, hp, max, temp, guest, player }], t }  guest players connected right now
+  guestParty: `${NS}/guest-party`, // { chars: [{ entityId, name, cls, hp, max, temp, conditions, insp, ds, dead, stable, source, player }], t }  characters from another site, connected right now
 };
 // A guest character's id in the room: never a D&D Beyond character number.
 export const guestId = (source, char) => (char ? `guest:${source}:${char}` : "");
 export const isGuest = (entityId) => String(entityId || "").startsWith("guest:");
 // The connected guests of all switched-on modules (the list from guests.js), as party entries.
 export const guestChars = (list) => (list || []).filter((g) => g.on && g.state === "open").flatMap((g) => (g.players || []).filter((p) => p.id)
-  .map((p) => ({ entityId: guestId(g.id, p.id), name: p.name, hp: p.hp, max: p.max, temp: p.temp || 0, guest: g.name, player: p.player })));
+  .map((p) => ({ entityId: guestId(g.id, p.id), name: p.name, cls: p.cls || "", hp: p.hp, max: p.max, temp: p.temp || 0, conditions: p.conditions || [], insp: !!p.insp,
+                 ds: p.ds || [0, 0], dead: (p.ds || [])[1] >= 3, stable: (p.ds || [])[0] >= 3, source: g.name, player: p.player })));
 export const POST_ROLL_MIN = "0.12.0"; // the Beyond Relay version that takes a finished roll ("post-roll")
 export const verAtLeast = (v, min) => { const a = String(v || "0").split(".").map(Number), b = min.split(".").map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; } return true; };
 // The relay code shown in Beyond Relay is "<tunnel-subdomain>/<secret>". A full https/wss link is accepted too.

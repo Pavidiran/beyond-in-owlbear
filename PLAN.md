@@ -471,3 +471,22 @@ Why: the user expected a guest's initiative in the battle tracker and the guest 
 - Verified in the local test page with the real sheet: guest listed with 12 HP, after 3 damage (1 temporary)
   10/12; initiative 15 put Testo into the order as a player row; no DM hit point buttons on guest rows.
 - NOT verified: the same inside real Owlbear; armor class and conditions of guests are not read.
+
+## Party card for characters from another site: extension 0.11.2 (2026-12-15)
+Why (user): not called "guest" in the party; the source may be shown; same card as the other characters, without
+hit point buttons.
+- Measured on the real sheet: changes arrive as [["inspiration"], true], [["conditions"], ["Prone","Poisoned"]],
+  [["deathSaves","successes"], 2], [["hitPoints","current"], 0]; classes [{classId, level}]. Numbers the site
+  works out from its rules are NOT sent: the sheet shows armor class 19 and Strength 17 while the data holds
+  chain mail 16 + shield 2 (the Defense style gives the 19th) and Strength 15 (race bonus added by the site). So
+  armor class, passive scores and speed can't be read, and working them out here would mean copying the rules.
+- Built: the module keeps name, classes, hitPoints, conditions, inspiration, deathSaves, exhaustion and reports
+  players as {id, name, player, cls, hp, temp, max, conditions, insp, ds}; party entries carry `source`; one card
+  builder for both kinds ("Fighter 1 · play5e"); battle rows show conditions and death saves too.
+- Verified locally with the real sheet: card after reload of our page; inspiration, two conditions, 0 HP "dying",
+  death saves 2/1, healed to 12/12; sheet tab left -> card gone at once, battle row stays.
+- Tunnel check the same day (user: connecting is sometimes slow although the code is pasted at once): a throwaway
+  quick tunnel, name known at the zone's name server 3.9 s after it was printed; the built-in browser, retrying a
+  dead older address every 5 s like the extension, opened a socket to the new address 155 ms after "ready". Not
+  reproduced on this PC in that browser; the relay log has one case today of 4 min 45 s between "ready" and
+  "Owlbear connected". The relay does not log failed tries and the extension keeps no timing, so the cause is open.

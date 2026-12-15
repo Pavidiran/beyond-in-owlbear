@@ -131,10 +131,15 @@ for sheets on [play5e.net](https://play5e.net), a free character builder.
 - The code stays the same after a reload of Owlbear, and the player's sheet reconnects by itself (tested:
   reload on either side; a gap of six minutes with Owlbear closed). How long play5e keeps a code that
   nobody uses is not known. Switching the module off ends the session; the next switch-on gives a new code.
-- Party and battle (extension 0.11.1): a connected guest is listed in the Party tab (marked "guest") with
-  the hit points their sheet reports, and an initiative roll puts them into the battle tracker like any
-  other player character. Guest hit points are read-only here (no DM buttons: nothing can be written back
-  to the other site), and the maximum shows only after the first healing or damage on the sheet.
+- Party and battle (extension 0.11.2): while the sheet is connected the character is listed in the Party
+  tab like the others, with the site's name beside the class ("Fighter 1 · play5e"): hit points,
+  conditions, exhaustion, inspiration and death saves as the sheet reports them. An initiative roll puts
+  the character into the battle tracker like any other player character. There are no DM hit point
+  buttons (nothing can be written back to the other site), and the hit point maximum shows only after the
+  first healing or damage on the sheet. Armor class, passive scores and speed stay empty: play5e works
+  them out on its own pages and does not send them.
+- A character is listed from the moment its sheet joins and leaves the Party tab when the sheet
+  disconnects (tab closed, left the game, module switched off). Its battle row stays until the DM removes it.
 
 How it works: play5e has its own online play, where the player's sheet connects straight to "the DM's
 device". The module in `guests/play5e.js` is that device: it opens the session on play5e's server as a
@@ -144,8 +149,8 @@ one plain shape (`guests/README.md`), and the relay takes any finished roll thro
 (`post-roll`), so neither the rest of the extension nor the relay knows about play5e.
 
 Limits: play5e is one person's free site with no public interface for this; a change there can stop the
-module, which then says so instead of showing wrong rolls. Only rolls and hit points are read (not armor class,
-conditions, spell slots or the sheet itself), and the play5e sheet is not shown inside Owlbear (the site forbids being
+module, which then says so instead of showing wrong rolls. Read are rolls, hit points, conditions, inspiration and death saves
+(not armor class, passive scores, spell slots or the sheet itself), and the play5e sheet is not shown inside Owlbear (the site forbids being
 embedded). A player behind a strict network may fail to connect, because play5e's fallback server is
 only open to its own pages.
 

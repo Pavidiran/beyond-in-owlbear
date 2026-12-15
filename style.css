@@ -173,7 +173,7 @@ button.mroll { padding: 0 5px; font-variant-numeric: tabular-nums; }
 .srow .bad { color: var(--warn); }
 .mres .mtag { font-size: 10px; color: var(--fg2); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; white-space: nowrap; }
 .srow .spacer { flex: 1; }
-.pn.guest { cursor: default; }
+.pline .pn.src, .pline .pn.src:hover { cursor: default; text-decoration: none; color: inherit; }
 .gjoin { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .gjoin .gcode { font-family: ui-monospace, Consolas, monospace; letter-spacing: .08em; }
 .gjoin input { flex: 1; min-width: 120px; }
