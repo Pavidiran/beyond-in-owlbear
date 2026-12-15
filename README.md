@@ -131,8 +131,10 @@ for sheets on [play5e.net](https://play5e.net), a free character builder.
 - The code stays the same after a reload of Owlbear, and the player's sheet reconnects by itself (tested:
   reload on either side; a gap of six minutes with Owlbear closed). How long play5e keeps a code that
   nobody uses is not known. Switching the module off ends the session; the next switch-on gives a new code.
-- Initiative: add a row with the character's name in the Battle tab; the guest's initiative roll fills
-  it in, the same way a monster row is filled.
+- Party and battle (extension 0.11.1): a connected guest is listed in the Party tab (marked "guest") with
+  the hit points their sheet reports, and an initiative roll puts them into the battle tracker like any
+  other player character. Guest hit points are read-only here (no DM buttons: nothing can be written back
+  to the other site), and the maximum shows only after the first healing or damage on the sheet.
 
 How it works: play5e has its own online play, where the player's sheet connects straight to "the DM's
 device". The module in `guests/play5e.js` is that device: it opens the session on play5e's server as a
@@ -142,8 +144,8 @@ one plain shape (`guests/README.md`), and the relay takes any finished roll thro
 (`post-roll`), so neither the rest of the extension nor the relay knows about play5e.
 
 Limits: play5e is one person's free site with no public interface for this; a change there can stop the
-module, which then says so instead of showing wrong rolls. Only rolls are read (not hit points, spell
-slots or the sheet itself), and the play5e sheet is not shown inside Owlbear (the site forbids being
+module, which then says so instead of showing wrong rolls. Only rolls and hit points are read (not armor class,
+conditions, spell slots or the sheet itself), and the play5e sheet is not shown inside Owlbear (the site forbids being
 embedded). A player behind a strict network may fail to connect, because play5e's fallback server is
 only open to its own pages.
 

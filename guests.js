@@ -33,6 +33,14 @@ export async function list() {
 }
 
 const text = (v, n) => String(v ?? "").slice(0, n);
+const num = (v) => (Number.isFinite(v) ? Math.round(v) : null);
+// What a module reports about itself, cut down to the shape in guests/README.md.
+function cleanState(s) {
+  const players = (Array.isArray(s.players) ? s.players : []).slice(0, 12).filter((p) => p && p.name)
+    .map((p) => ({ id: text(p.id, 80), name: text(p.name, 60), player: text(p.player, 60), hp: num(p.hp), temp: num(p.temp) ?? 0, max: num(p.max) }));
+  return { state: ["idle", "starting", "open"].includes(s.state) ? s.state : "idle", code: s.code ? text(s.code, 40) : null, link: s.link ? text(s.link, 300) : null,
+           players, note: text(s.note, 300), error: text(s.error, 300) };
+}
 // Only what the shape in guests/README.md allows gets through; anything else is dropped.
 export function clean(id, r) {
   if (!r || typeof r !== "object" || !Number.isFinite(r.total) || !Array.isArray(r.dice)) return null;
@@ -41,7 +49,7 @@ export function clean(id, r) {
   if (!dice.length || dice.length !== Math.min(r.dice.length, 40) || !dice.some((d) => !d.dropped)) return null;
   const t = Date.parse(r.time);
   return {
-    source: id, id: text(r.id, 80), time: Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString(),
+    source: id, id: text(r.id, 80), time: Number.isFinite(t) ? new Date(t).toISOString() : new Date().toISOString(), char: text(r.char, 80),
     name: text(r.name, 60) || "Guest", player: text(r.player, 60),
     kind: KINDS.includes(r.kind) ? r.kind : "roll", what: text(r.what, 60) || "Roll", dice,
     modifier: Number.isFinite(r.modifier) ? Math.round(r.modifier) : 0, total: Math.round(r.total),
@@ -69,7 +77,7 @@ async function begin(o) {
     }
     const mod = await import(new URL(o.file + (V ? `?v=${V}` : ""), BASE));
     slot.guest = mod.create({
-      onState: (s) => { if (running.get(o.id) === slot) { slot.state = { ...IDLE, ...s }; emit(); } },
+      onState: (s) => { if (running.get(o.id) === slot) { slot.state = cleanState(s || {}); emit(); } },
       onRoll: (r) => { const c = clean(o.id, r); if (c) for (const cb of [...rollL]) try { cb(c); } catch (e) { console.error(e); } },
       log: (t) => console.log(`[guests] ${t}`),
     });

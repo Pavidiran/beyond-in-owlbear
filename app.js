@@ -4,11 +4,11 @@
 // like Chrome and Edge never pass a D&D Beyond login to a page embedded in Owlbear). Rolls arrive through
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl, flattenRoll, guestRoll } from "./shared.js?v=0.11.0";
-import * as Sources from "./sources.js?v=0.11.0"; // monster sources beside D&D Beyond, read by the add-ons in readers/
-import * as Guests from "./guests.js?v=0.11.0"; // guest players (sheet on another site); they run in the background page, see guestCmd
+import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl, flattenRoll, guestRoll, guestChars, isGuest } from "./shared.js?v=0.11.1";
+import * as Sources from "./sources.js?v=0.11.1"; // monster sources beside D&D Beyond, read by the add-ons in readers/
+import * as Guests from "./guests.js?v=0.11.1"; // guest players (sheet on another site); they run in the background page, see guestCmd
 
-const VERSION = "0.11.0";
+const VERSION = "0.11.1";
 const RELAY_MIN = "0.10.1"; // monster search, stat blocks and monster rolls need this Beyond Relay version
 const SIZE_MIN = [280, 240];      // smallest panel the corner grip allows (the toolbar still fits)
 const DDB = "https://www.dndbeyond.com";
@@ -260,9 +260,19 @@ function renderLog() {
 
 // Party hit points come from D&D Beyond through the relay (read-only; players change HP in their own sheet).
 const party = () => (META[KEYS.party] || {}).chars || [];
-const pcHp = (entityId) => party().find((p) => p.entityId === String(entityId));
+// Guest players (sheet on another site) connected right now, written by the DM's background page. Their
+// hit points are what the other site reports: read-only here, and the maximum may not be known yet.
+const guestParty = () => (META[KEYS.guestParty] || {}).chars || [];
+const pcHp = (entityId) => party().find((p) => p.entityId === String(entityId)) || guestParty().find((p) => p.entityId === String(entityId));
 function hpBadge(p) {
   if (!p) return "";
+  if (p.guest) {
+    if (p.hp == null) return "";
+    const gp = p.max ? Math.max(0, Math.min(100, Math.round((100 * p.hp) / p.max))) : 100;
+    const gc = p.hp <= 0 ? "zero" : !p.max ? "ok" : gp <= 33 ? "low" : gp <= 66 ? "mid" : "ok";
+    const gt = p.max ? `${p.hp}/${p.max}` : `${p.hp} HP`;
+    return `<span class="php ${gc}" title="${esc(p.name)}: ${gt}${p.temp ? ` +${p.temp} temp` : ""}${p.max ? "" : " (maximum not known yet)"}"><span class="hbar"><i style="width:${gp}%"></i></span>${gt}${p.temp ? `<span class="tmp">+${p.temp}</span>` : ""}</span>`;
+  }
   const pct = p.max ? Math.max(0, Math.min(100, Math.round((100 * p.hp) / p.max))) : 0;
   const cls = p.dead ? "dead" : p.hp <= 0 ? "zero" : pct <= 33 ? "low" : pct <= 66 ? "mid" : "ok";
   const txt = p.dead ? "dead" : p.hp <= 0 ? (p.stable ? "0 · stable" : "0 · dying") : `${p.hp}/${p.max}`;
@@ -271,7 +281,7 @@ function hpBadge(p) {
 // DM only: change a player character's HP; the relay writes it to D&D Beyond.
 // Number box + labeled buttons, so nothing depends on a sign convention. Empty box = 1.
 function pcControls(entityId) {
-  if (ME.role !== "GM" || !pcHp(entityId)) return "";
+  if (ME.role !== "GM" || isGuest(entityId) || !pcHp(entityId)) return "";
   const id = esc(entityId);
   return `<span class="pctl"><button class="sm dmgb" data-act="pDmg" data-id="${id}" title="Damage by the amount (temporary HP absorbs it first)">−</button>` +
     `<input type="number" min="1" class="amt" data-field="amt:${id}" placeholder="1" title="Amount (empty = 1)">` +
@@ -305,9 +315,11 @@ function deathSaves(p) {
 }
 const condChips = (p) => (p && p.conditions && p.conditions.length) ? `<span class="conds">${p.conditions.map((c) => `<span class="cond">${esc(c)}</span>`).join("")}</span>` : "";
 function renderPartyTab() {
-  const ps = party();
-  if (!ps.length) return `<div class="muted pad">The party appears here while the DM's Beyond Relay is running.</div>`;
-  return ps.map((p) => {
+  const ps = party(), gs = guestParty();
+  if (!ps.length && !gs.length) return `<div class="muted pad">The party appears here while the DM's Beyond Relay is running.</div>`;
+  const guests = gs.map((p) => `<div class="pcard"><div class="pline"><span class="pn guest" title="Guest: the sheet is on ${esc(p.guest)}${p.player ? `, played by ${esc(p.player)}` : ""}">${esc(p.name)}</span>` +
+    `<span class="muted pcls">guest · ${esc(p.guest)}</span>${hpBadge(p)}</div></div>`).join("");
+  return guests + ps.map((p) => {
     const stats = [
       p.ac != null ? `<b>AC ${esc(p.ac)}</b>` : "",
       p.pp != null ? `<span title="Passive Perception / Insight / Investigation">Passive ${esc(p.pp)} · ${esc(p.pins)} · ${esc(p.pinv)}</span>` : "",
@@ -656,8 +668,17 @@ async function start() {
   });
   if (!LOCAL) OBR.broadcast.onMessage(`${NS}/guests`, (ev) => { guestList = (ev.data && ev.data.list) || []; renderGuests(); });
   else if (ME.role === "GM") {
-    Guests.onChange(() => { guestCmd({ cmd: "state" }).catch(() => {}); });
-    Guests.onRoll((r) => { const { roll } = guestRoll(r, uid()); room.set({ [KEYS.log]: [...flattenRoll(roll).reverse(), ...(META[KEYS.log] || [])].slice(0, LOG_MAX) }); });
+    Guests.onChange(() => { guestCmd({ cmd: "state" }).then(() => room.set({ [KEYS.guestParty]: { chars: guestChars(guestList), t: Date.now() } })).catch(() => {}); });
+    Guests.onRoll((r) => { // the background page's part, for the local test page
+      const { roll } = guestRoll(r, uid());
+      const patch = { [KEYS.log]: [...flattenRoll(roll).reverse(), ...(META[KEYS.log] || [])].slice(0, LOG_MAX) };
+      if (/^initiative$/i.test(roll.action) && roll.entityId) {
+        const b = JSON.parse(JSON.stringify(battle())), e = b.entries.find((x) => x.kind === "pc" && x.entityId === roll.entityId);
+        if (e) { e.init = roll.rolls[0].total; e.name = roll.who; } else b.entries.push({ id: uid(), kind: "pc", entityId: roll.entityId, name: roll.who, init: roll.rolls[0].total });
+        sortEntries(b); patch[KEYS.battle] = b;
+      }
+      room.set(patch);
+    });
     Guests.run("Local test").catch((e) => hint(e.message));
   }
   $("guestList").addEventListener("change", (ev) => {

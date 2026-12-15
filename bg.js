@@ -5,8 +5,8 @@
 // puts characters into the battle tracker when they roll initiative, keeps the relay status in the room,
 // and runs the guest modules (players whose sheet is on another site, see guests/README.md).
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, LOG_MAX, HIDDEN_LOG, POST_ROLL_MIN, verAtLeast, uid, campaignIdOf, flattenRoll, sortEntries, emptyBattle, describe, relayUrl, guestRoll } from "./shared.js?v=0.11.0";
-import * as Guests from "./guests.js?v=0.11.0";
+import { NS, KEYS, LOG_MAX, HIDDEN_LOG, POST_ROLL_MIN, verAtLeast, uid, campaignIdOf, flattenRoll, sortEntries, emptyBattle, describe, relayUrl, guestRoll, guestChars } from "./shared.js?v=0.11.1";
+import * as Guests from "./guests.js?v=0.11.1";
 
 let role = "PLAYER", ws = null, wsUrl = "", relayCampaign = "", relayVersion = "", retry = null, lastRelay = "", beat = null;
 
@@ -21,17 +21,18 @@ async function writeRelay(connected, note = "") {
 }
 
 // Initiative rolls put characters into the battle; a monster's roll sets the initiative of its own
-// row (rows are named like the roll, e.g. "Goblin 2"), and so does a guest player's: the DM adds a row
-// with the character's name and the guest's initiative roll fills it in.
+// row (rows are named like the roll, e.g. "Goblin 2"). A guest player's character joins like any other
+// player character, under its guest id.
 function initiativePatch(m, roll) {
   if (!/^initiative$/i.test(roll.action || "") || !roll.rolls[0] || roll.rolls[0].total == null) return null;
   const b = JSON.parse(JSON.stringify(m[KEYS.battle] || emptyBattle()));
   const init = roll.rolls[0].total;
-  if (roll.entityType === "monster" || roll.entityType === "guest") {
+  if (roll.entityType === "monster") {
     const e = b.entries.find((x) => x.kind === "npc" && x.name === roll.who && (!x.monsterId || x.monsterId === roll.entityId));
     if (!e) return null;
     e.init = init;
   } else {
+    if (!roll.entityId) return null;
     const e = b.entries.find((x) => x.kind === "pc" && x.entityId === roll.entityId);
     if (e) { e.init = init; e.name = roll.who; } else b.entries.push({ id: uid(), kind: "pc", entityId: roll.entityId, name: roll.who, init });
   }
@@ -86,7 +87,18 @@ async function onGuestRoll(r) {
   await onRoll(roll);
   if (ws && ws.readyState === 1 && verAtLeast(relayVersion, POST_ROLL_MIN)) ws.send(JSON.stringify(post));
 }
-const tellGuests = async () => OBR.broadcast.sendMessage(`${NS}/guests`, { list: await Guests.list() }, { destination: "LOCAL" }).catch(() => {});
+// The connected guests go into the room next to the party from D&D Beyond, so everyone sees them in
+// the Party tab and the battle tracker; the panel's settings get the full list.
+let lastGuestParty = null;
+async function tellGuests() {
+  const list = await Guests.list();
+  OBR.broadcast.sendMessage(`${NS}/guests`, { list }, { destination: "LOCAL" }).catch(() => {});
+  if (role !== "GM") return;
+  const chars = guestChars(list), key = JSON.stringify(chars);
+  if (key === lastGuestParty) return;
+  lastGuestParty = key;
+  await OBR.room.setMetadata({ [KEYS.guestParty]: { chars, t: Date.now() } }).catch(() => { lastGuestParty = null; });
+}
 
 function schedule() { clearTimeout(retry); retry = setTimeout(connect, 5000); }
 
@@ -166,5 +178,10 @@ OBR.onReady(async () => {
     const code = ((m || {})[KEYS.cfg] || {}).relayCode || "";
     if (code !== lastCode) { lastCode = code; connect(); }
   });
-  if (role === "GM") { connect(); Guests.run().catch((e) => console.error("beyond-in-owlbear guests", e)); }
+  if (role === "GM") {
+    connect();
+    lastGuestParty = JSON.stringify(((await meta())[KEYS.guestParty] || {}).chars || []); // guests left in the room by an earlier visit go, unless they connect again
+    tellGuests().catch(() => {});
+    Guests.run().catch((e) => console.error("beyond-in-owlbear guests", e));
+  }
 });

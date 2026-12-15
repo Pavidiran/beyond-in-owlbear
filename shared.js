@@ -6,7 +6,14 @@ export const KEYS = {
   battle: `${NS}/battle`,  // { round, turn, entries: [{ id, kind: "pc"|"npc", entityId?, monsterId?, name, init, hp?, maxHp?, ac?, bonus? }] }
   relay: `${NS}/relay`,    // { connected, note, campaignId, t }
   party: `${NS}/party`,    // { chars: [{ entityId, name, hp, max, temp, dead, stable }], t }  read from D&D Beyond by the relay
+  guestParty: `${NS}/guest-party`, // { chars: [{ entityId, name, hp, max, temp, guest, player }], t }  guest players connected right now
 };
+// A guest character's id in the room: never a D&D Beyond character number.
+export const guestId = (source, char) => (char ? `guest:${source}:${char}` : "");
+export const isGuest = (entityId) => String(entityId || "").startsWith("guest:");
+// The connected guests of all switched-on modules (the list from guests.js), as party entries.
+export const guestChars = (list) => (list || []).filter((g) => g.on && g.state === "open").flatMap((g) => (g.players || []).filter((p) => p.id)
+  .map((p) => ({ entityId: guestId(g.id, p.id), name: p.name, hp: p.hp, max: p.max, temp: p.temp || 0, guest: g.name, player: p.player })));
 export const POST_ROLL_MIN = "0.12.0"; // the Beyond Relay version that takes a finished roll ("post-roll")
 export const verAtLeast = (v, min) => { const a = String(v || "0").split(".").map(Number), b = min.split(".").map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; } return true; };
 // The relay code shown in Beyond Relay is "<tunnel-subdomain>/<secret>". A full https/wss link is accepted too.
@@ -87,7 +94,7 @@ export function guestRoll(r, id) {
   const text = kept.map((d) => d.value).join("+") + sign(constant) + (dropped.length ? ` (${r.mode || "kept"}; dropped ${dropped.join(", ")})` : "");
   const kind = r.crit ? "critical hit" : "";
   return {
-    roll: { type: "roll", id, t: Date.parse(r.time) || Date.now(), who: r.name, entityId: "", entityType: "guest", action, userId: "", hidden: false,
+    roll: { type: "roll", id, t: Date.parse(r.time) || Date.now(), who: r.name, entityId: guestId(r.source, r.char), entityType: "guest", action, userId: "", hidden: false,
             rolls: [{ type, kind: kind || r.mode || "", notation: sets.map((x) => `${x.n}d${x.sides}`).join("+") + sign(constant), total: r.total, text,
                       dice: r.dice.map((d) => ({ d: `d${d.sides}`, v: d.value, kept: !d.dropped })) }] },
     post: { type: "post-roll", rollId: id, name: r.name, action: action + (r.mode ? ` (${r.mode})` : ""), rollType: type, rollKind: kind,

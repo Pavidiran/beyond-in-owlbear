@@ -34,7 +34,8 @@ export function create({ onState, onRoll, onEvent, log }) {
   { state: "idle" | "starting" | "open",
     code: "U2WD-RQ6H" | null,      // what the player has to enter on the other site, if anything
     link: "https://…" | null,      // a link that does the same with one click
-    players: [{ name, player }],   // connected right now: character name, player name
+    players: [{ id, name, player,  // connected right now: the site's id of the character, its name, the player's name
+                hp, temp, max }],  // hit points as the site reports them; null while a value is not known
     note: "", error: "" }
   ```
 
@@ -44,6 +45,7 @@ export function create({ onState, onRoll, onEvent, log }) {
   { source: "play5e",             // the module's id
     id: "9QzMPzsUAAFE",           // the other site's own id of this roll (used to drop repeats)
     time: "2026-12-15T12:42:07.613Z",
+    char: "f8bd7f8b-…",           // the site's id of the character (the same as players[].id)
     name: "Testo",                // character
     player: "Tester",
     kind: "check" | "save" | "attack" | "damage" | "heal" | "initiative" | "roll",
@@ -61,6 +63,14 @@ export function create({ onState, onRoll, onEvent, log }) {
   anything else into the room.
 - `onEvent(event)` is optional: anything else the site reports (`{ source, name, player, kind, time, payload }`).
   Nothing uses it yet.
+
+## What happens to the players
+
+While a module is on, its connected players are written into the room (`guest-party`, next to the party read
+from D&D Beyond), so everyone sees them in the Party tab with their hit points. A guest's id in the room is
+`guest:<module>:<character id>`; the DM's hit point buttons are not shown for guests, because nothing can be
+written back to the other site. An initiative roll puts the guest into the battle tracker as a player
+character, the same way a D&D Beyond character joins.
 
 ## What happens to a roll
 

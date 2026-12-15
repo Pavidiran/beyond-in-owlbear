@@ -457,3 +457,17 @@ DENY anyway), only the rolls, fed into Beyond through the relay; "only for priva
   between panel and background page for this feature); a roll with stand-in id "0" in real D&D Beyond; spell
   rolls; more than one guest; a second Owlbear tab of the DM (a lock should keep it to one); how long a code
   lives unused; players behind strict networks (no TURN).
+
+## Guests in the party list and the battle tracker: extension 0.11.1 (2026-12-15)
+Why: the user expected a guest's initiative in the battle tracker and the guest in the party list.
+- Measured on the real sheet: the whole sheet (change with an empty path) carries hitPoints {current,
+  temporary, bonusMax}; damage sends the changes [["hitPoints","current"],10] and [["hitPoints","temporary"],0]
+  plus an "hp" event {kind, amount, hpBefore, hpAfter, tempBefore, tempAfter, max, character}. The maximum is
+  only in that event (the site works it out from its rules), so it is unknown until the first one.
+- Built: a module reports players as {id, name, player, hp, temp, max} and rolls carry char (the site's
+  character id). Room entry "guest-party" written by the DM's background page; a guest's id in the room is
+  guest:<module>:<character id>. Party tab: guest rows first, marked "guest · play5e", HP read-only. Battle:
+  a guest's initiative roll adds or updates a player row (the 0.11.0 "fill a row with the same name" is gone).
+- Verified in the local test page with the real sheet: guest listed with 12 HP, after 3 damage (1 temporary)
+  10/12; initiative 15 put Testo into the order as a player row; no DM hit point buttons on guest rows.
+- NOT verified: the same inside real Owlbear; armor class and conditions of guests are not read.

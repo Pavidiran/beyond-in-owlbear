@@ -14,7 +14,7 @@
 //   await guest.start(name)   opens a session (or picks up the one still running) -> state "open" with a code
 //   await guest.end()         ends it for good; the code stops working
 //
-//   state  { state: "idle" | "starting" | "open", code, link, players: [{ name, player }], note, error }
+//   state  { state: "idle" | "starting" | "open", code, link, players: [{ id, name, player, hp, temp, max }], note, error }
 //   roll   the one shape every guest module hands over; it is described in README.md beside this file
 
 import { WORDS, HASH, TESTED } from "./play5e-words.js";
@@ -143,7 +143,7 @@ export function create({ onState = () => {}, onRoll = () => {}, onEvent = () => 
   const keys = new Map(); // "user:keyId" -> the other device's public key
   const st = { state: "idle", code: null, link: null, players: [], note: "", error: "" };
   const tell = (change) => {
-    Object.assign(st, change, { players: [...players.values()].filter((p) => p.name).map((p) => ({ name: p.name, player: p.player })) });
+    Object.assign(st, change, { players: [...players.values()].filter((p) => p.name).map((p) => ({ id: p.characterId, name: p.name, player: p.player, hp: p.hp, temp: p.temp, max: p.max })) });
     onState({ ...st });
   };
 
@@ -189,7 +189,7 @@ export function create({ onState = () => {}, onRoll = () => {}, onEvent = () => 
     players.get(m.from)?.pc.close();
     const pc = new RTCPeerConnection({ iceServers: STUN });
     const dc = pc.createDataChannel("campaign", { negotiated: true, id: 0, ordered: true });
-    const p = { pc, dc, userId: m.userId, name: "", player: "", parts: new Map() };
+    const p = { pc, dc, userId: m.userId, name: "", player: "", characterId: "", hp: null, temp: 0, max: null, parts: new Map() };
     players.set(m.from, p);
     const gone = () => {
       if (players.get(m.from) !== p) return;
@@ -256,7 +256,7 @@ export function create({ onState = () => {}, onRoll = () => {}, onEvent = () => 
       const h = m[3] ?? {};
       p.name = String(h.cn ?? "Character").slice(0, 60);
       p.player = String(h.pn ?? "Player").slice(0, 60);
-      p.characterId = h.c;
+      p.characterId = String(h.c ?? "").slice(0, 80);
       // d: 0 = "I don't have your rules-content list", so the sheet sends names in full.
       send(p, ["r", m[1], 1, { name: me.name, rules: {}, shops: [], have: 0, d: 0 }]);
       log(`play5e: ${p.name} (${p.player}) joined`);
@@ -266,27 +266,48 @@ export function create({ onState = () => {}, onRoll = () => {}, onEvent = () => 
     if (m[0] !== "n" || !Array.isArray(m[2])) return;
     if (m[1] === "b") { // a batch: [number, changes to the sheet, things that happened]
       const [seq, changes, events] = m[2];
+      const before = `${p.name}|${p.hp}|${p.temp}|${p.max}`;
+      // A change is [path, value]. The whole sheet comes with an empty path; hit points come as
+      // ["hitPoints", "current" | "temporary"] (seen in the test session). Everything else is left alone.
       for (const c of Array.isArray(changes) ? changes : []) {
-        if (Array.isArray(c) && Array.isArray(c[0]) && c[0].length === 0 && c[1] && typeof c[1] === "object") p.name = String(c[1].name ?? p.name).slice(0, 60);
+        if (!Array.isArray(c) || !Array.isArray(c[0]) || c.length < 2) continue;
+        const [path, value] = c;
+        if (path.length === 0 && value && typeof value === "object") { p.name = String(value.name ?? p.name).slice(0, 60); hitPoints(p, value.hitPoints); }
+        else if (path.length === 1 && path[0] === "hitPoints") hitPoints(p, value);
+        else if (path.length === 2 && path[0] === "hitPoints") hitPoints(p, { [path[1]]: value });
       }
       if (Array.isArray(events) && events.length) {
         send(p, ["n", "a", [seq, [], []]]); // "got them", as the site's DM table answers
         for (const ev of events) happened(p, ev);
       }
+      if (before !== `${p.name}|${p.hp}|${p.temp}|${p.max}`) tell({});
     }
+  }
+
+  // The sheet stores current and temporary hit points; the maximum is worked out by the site's rules and
+  // only arrives inside a healing or damage event, so it is unknown until the first one.
+  function hitPoints(p, h) {
+    if (!h || typeof h !== "object") return;
+    if (Number.isFinite(h.current)) p.hp = h.current;
+    if (Number.isFinite(h.temporary)) p.temp = h.temporary;
   }
 
   function happened(p, row) {
     if (!Array.isArray(row) || row.length < 5 || typeof row[0] !== "string" || !row[4] || typeof row[4] !== "object") return;
     const [kind, id, time, , payload] = row;
     const at = typeof time === "string" ? timeOf(time) : null;
+    if (kind === "hp") {
+      if (Number.isFinite(payload.max)) p.max = payload.max;
+      if (Number.isFinite(payload.hpAfter)) p.hp = payload.hpAfter;
+      if (Number.isFinite(payload.tempAfter)) p.temp = payload.tempAfter;
+    }
     // A roll with no dice is the sheet's note about something done ("Used Second Wind"), not a roll.
     if (kind === "roll" && Array.isArray(payload.detail) && payload.detail.length && typeof payload.label === "string" && Number.isFinite(payload.total)) {
       const r = { ...ROLL_USUAL, ...payload };
       const dice = r.detail.filter((d) => d && Number.isFinite(d.die) && Number.isFinite(d.value))
         .map((d) => (d.dropped === true ? { sides: d.die, value: d.value, dropped: true } : { sides: d.die, value: d.value }));
       onRoll({
-        source: "play5e", id: String(id), time: at, name: String(r.character ?? p.name), player: p.player,
+        source: "play5e", id: String(id), time: at, char: p.characterId, name: String(r.character ?? p.name), player: p.player,
         ...{ damage: null, crit: false }, ...readLabel(r.label), dice,
         modifier: Number.isFinite(r.modifier) ? r.modifier : 0, total: r.total,
         mode: r.mode === "advantage" || r.mode === "disadvantage" ? r.mode : null, text: r.label,
