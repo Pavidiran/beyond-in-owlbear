@@ -42,7 +42,7 @@ for _s in (sys.stdout, sys.stderr):  # Windows consoles default to a legacy code
     except Exception:
         pass
 
-VERSION = "0.11.3"
+VERSION = "0.12.0"
 DDB = "https://www.dndbeyond.com"
 AUTH_URL = "https://auth-service.dndbeyond.com/v1/cobalt-token"
 WS_URL = "wss://game-log-api-live.dndbeyond.com/v1"
@@ -906,6 +906,16 @@ DICE_RE = re.compile(r"^(\d*)d(\d+)(?:([+-])(\d+))?$")
 DIE_SIDES = {4, 6, 8, 10, 12, 20, 100}
 DICE_SETTLE = 4  # seconds between the animation message and the result, as in the verified test
 ROLL_TYPES = {"to hit", "damage", "check", "save", "roll"}  # the types seen in real D&D Beyond rolls
+# A roll that was already made somewhere else (a guest player's sheet on another site) goes into the game
+# log with the same two messages. The types and kinds allowed are the ones in 295 real D&D Beyond rolls
+# (relay-raw.jsonl, 2026-12): "heal" comes from healing spells, "critical hit" from critical damage. No
+# roll with advantage was among them, so that form is not built here. Such a roll belongs to nothing
+# D&D Beyond knows; it is sent like a monster's with the stand-in id "0".
+POST_TYPES = ROLL_TYPES | {"heal"}
+POST_KINDS = {"", "critical hit"}
+STAND_IN = "0"
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+POSTED = deque(maxlen=500)  # roll ids taken by post-roll, so the same roll is never sent twice
 
 
 def roll_dice(expr):
@@ -923,6 +933,72 @@ def roll_dice(expr):
             "result": {"constant": const, "text": text, "total": sum(vals) + const, "values": vals}}
 
 
+def given_dice(dice, modifier):
+    """Dice that were already rolled, in the form D&D Beyond's own rolls have: one set per die size."""
+    if not isinstance(dice, list) or not 1 <= len(dice) <= 40:
+        raise ValueError("no dice in the roll")
+    if isinstance(modifier, bool) or not isinstance(modifier, int) or abs(modifier) > 999:
+        raise ValueError(f"not a modifier: {modifier}")
+    sets, vals = [], []
+    for d in dice:
+        sides, value = (d.get("sides"), d.get("value")) if isinstance(d, dict) else (None, None)
+        if sides not in DIE_SIDES or isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= sides:
+            raise ValueError(f"not a die result: {d}")
+        st = next((x for x in sets if x["dieType"] == f"d{sides}"), None)
+        if not st:
+            st = {"count": 0, "dice": [], "dieType": f"d{sides}", "operation": 0}
+            sets.append(st)
+        st["count"] += 1
+        st["dice"].append({"dieType": f"d{sides}", "dieValue": value})
+        vals.append(value)
+    text = "+".join(map(str, vals)) + (f"+{modifier}" if modifier > 0 else f"{modifier}" if modifier < 0 else "")
+    return {"diceNotation": {"constant": modifier, "set": sets},
+            "result": {"constant": modifier, "text": text, "total": sum(vals) + modifier, "values": vals}}
+
+
+def roll_message(entity_id, name, action, rtype, kind, r, hidden, roll_id):
+    game, user = str(STATE["campaignId"]), str(STATE["userId"])
+    scope, target = ("userId", user) if hidden else ("gameId", game)
+    return {
+        "data": {"action": action, "context": {"entityId": entity_id, "entityType": "monster", "messageScope": scope,
+                                               "messageTarget": target, "name": name, "avatarUrl": None},
+                 "rollId": roll_id, "rolls": [{"diceNotation": r["diceNotation"], "rollKind": kind, "rollType": rtype, "result": r["result"]}],
+                 "setId": "00101"},
+        "dateTime": str(int(time.time() * 1000)), "entityId": entity_id, "entityType": "monster", "eventType": ROLL_EVENT,
+        "gameId": game, "id": str(uuid.uuid4()), "messageScope": scope, "messageTarget": target,
+        "persist": True, "source": "Web", "userId": user,
+    }
+
+
+async def post_roll(req):
+    gws = STATE.get("gamews")
+    if not gws or not STATE["connected"]:
+        return {"ok": False, "error": "Beyond Relay is not connected to D&D Beyond right now"}
+    name, action = str(req.get("name") or "Guest")[:60], str(req.get("action") or "")[:60]
+    rtype = req.get("rollType") if req.get("rollType") in POST_TYPES else "roll"
+    kind = req.get("rollKind") if req.get("rollKind") in POST_KINDS else ""
+    try:
+        r = given_dice(req.get("dice"), req.get("modifier") or 0)
+    except ValueError as e:
+        return {"ok": False, "error": str(e)}
+    roll_id = str(req.get("rollId") or "")
+    if not UUID_RE.fullmatch(roll_id):
+        roll_id = str(uuid.uuid4())
+    if roll_id in SEEN or roll_id in POSTED:
+        return {"ok": True, "repeat": True}
+    POSTED.append(roll_id)
+    payload = roll_message(STAND_IN, name, action, rtype, kind, r, bool(req.get("hidden")), roll_id)
+    deferred = json.loads(json.dumps(payload))
+    deferred.update(eventType="dice/roll/deferred", persist=False, id=str(uuid.uuid4()))
+    try:
+        await gws.send(json.dumps(deferred))
+    except Exception as e:
+        return {"ok": False, "error": f"could not send the roll to D&D Beyond: {e}"}
+    roll = normalize(payload)
+    asyncio.get_running_loop().create_task(fulfil_later(payload, roll))
+    return {"ok": True, "roll": roll}
+
+
 async def monster_roll(req):
     gws = STATE.get("gamews")
     if not gws or not STATE["connected"]:
@@ -935,18 +1011,7 @@ async def monster_roll(req):
         r = roll_dice(req.get("dice"))
     except ValueError as e:
         return {"ok": False, "error": str(e)}
-    game, user = str(STATE["campaignId"]), str(STATE["userId"])
-    scope, target = ("userId", user) if req.get("hidden") else ("gameId", game)
-    roll_id = str(uuid.uuid4())
-    payload = {
-        "data": {"action": action, "context": {"entityId": mid, "entityType": "monster", "messageScope": scope,
-                                               "messageTarget": target, "name": name, "avatarUrl": None},
-                 "rollId": roll_id, "rolls": [{"diceNotation": r["diceNotation"], "rollKind": "", "rollType": rtype, "result": r["result"]}],
-                 "setId": "00101"},
-        "dateTime": str(int(time.time() * 1000)), "entityId": mid, "entityType": "monster", "eventType": ROLL_EVENT,
-        "gameId": game, "id": str(uuid.uuid4()), "messageScope": scope, "messageTarget": target,
-        "persist": True, "source": "Web", "userId": user,
-    }
+    payload = roll_message(mid, name, action, rtype, "", r, bool(req.get("hidden")), str(uuid.uuid4()))
     deferred = json.loads(json.dumps(payload))
     deferred.update(eventType="dice/roll/deferred", persist=False, id=str(uuid.uuid4()))
     try:
@@ -964,7 +1029,7 @@ async def fulfil_later(payload, roll):
     try:
         await gws.send(json.dumps(payload))
     except Exception as e:
-        log(f"Could not store the monster roll in D&D Beyond: {e}")
+        log(f"Could not store the roll in D&D Beyond: {e}")
     if roll["id"] not in SEEN:  # not yet echoed by the DM's own open sheet
         SEEN.append(roll["id"])
         RECENT.append(roll)
@@ -1018,12 +1083,14 @@ async def panel_socket(request):
                 log(f"HP request from Owlbear: {json.dumps({k: msg.get(k) for k in ('entityId', 'delta', 'temp', 'src', 'reqId')})}")
                 result = await change_hp(str(msg.get("entityId") or ""), msg.get("delta"), msg.get("temp"))
                 await ws.send_str(json.dumps({"type": "hp-result", "reqId": msg.get("reqId"), **result}))
-            elif t in ("monster-search", "monster-get", "monster-roll"):
+            elif t in ("monster-search", "monster-get", "monster-roll", "post-roll"):
                 try:
                     if t == "monster-search":
                         result = await asyncio.to_thread(monster_search, msg.get("q"))
                     elif t == "monster-get":
                         result = await asyncio.to_thread(monster_get, msg.get("id"))
+                    elif t == "post-roll":
+                        result = await post_roll(msg)
                     else:
                         result = await monster_roll(msg)
                 except urllib.error.HTTPError as e:

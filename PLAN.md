@@ -408,3 +408,52 @@ homebrew monster on D&D Beyond; the relay did not find it. And: first connection
   starts, 84 s and 96 s on two starts (12-02, 12-03). Not known: whether on those two the name was late or
   something asked early. A friend's own relay shares nothing with this one.
 - NOT verified: a roll posted as a homebrew monster in a real session; the macOS/Linux builds.
+
+## Guest players: extension 0.11.0, relay 0.12.0 (2026-12-15)
+Why: one player has their sheet on play5e.net (free builder, custom classes); the user wants to play together
+with D&D Beyond staying the engine. The user does not need the sheet embedded (the site sends X-Frame-Options
+DENY anyway), only the rolls, fed into Beyond through the relay; "only for private use and if it breaks we fix it".
+- Measured in a real session between two tabs (play5e DM table + player sheet), then repeated with our own
+  code as the DM side:
+  - Server: Supabase (auth, rest, realtime) + Vercel. Guest sign-in is anonymous. Calls from another origin are
+    answered (CORS *), except /api/relay-credentials (TURN fallback): preflight 405.
+  - Session: rpc open_session(p_peer) -> code + channel; beat_session every 120 s keeps it; close_session ends
+    it. find_session(code) on the player side. The player's browser remembers the session (dnd.sessions.v1).
+  - Introduction: private realtime channel "session:<channel>"; presence {peerId, userId, role, since, at,
+    keyId, sig}; broadcast "signal" {kind offer|answer|refuse, to, from, link, attempt, mode, sdp, ts, nonce,
+    keyId, sig}. Signatures: ECDSA P-256 / SHA-256 over JSON.stringify of a fixed list of fields; each device
+    registers its public key in table device_keys (key_id = SHA-256 of the raw key); rpc device_key reads one.
+    The player offers, the DM side answers; SDP goes out whole after ICE gathering (max 2.5 s).
+  - Direct line: WebRTC data channel "campaign" (negotiated, id 0), STUN only in the test. Text JSON:
+    ["v", version] first, both ways; the sheet hangs up on any version text but its own.
+    ["q", n, "hello", {e, d, s, c, pn, cn}] -> ["r", n, 1, {name, rules, shops, have, d}]; d: 0 = "no content
+    word list", then names come in full. ["n","b",[seq, sheet changes, events]] -> ["n","a",[seq,[],[]]].
+    Long messages come in pieces ["c", id, i, n, text].
+  - Short codes: "~N" = word N (base 36) of a fixed list of 413 words in the site's script; the version text is
+    "1.<hash of that list>.<hash of the event wordings>" (seen: 1.vsr8qo.1w1qfkd; our hash of the copied list
+    gives vsr8qo). Event row: [kind, id, time in base 36, pattern number, payload].
+  - Roll payload: {label, total, modifier, detail: [{die, value, dropped?}], mode?, character}. Labels seen:
+    "Strength", "Athletics", "Constitution save", "Battleaxe attack", "Battleaxe slashing damage",
+    "... damage (crit)", "Second Wind healing", "Initiative". Advantage sends both d20 with one marked dropped.
+- Built: guests/ (index.json, README.md with the module contract and the one roll shape, play5e.js,
+  play5e-words.js, test.html), guests.js (offers, switches, runs, checks every roll), bg.js (DM: runs the
+  modules, shows each roll in the room log at once, sends "post-roll" to a relay >= 0.12.0, same id so the
+  copy from Beyond is not shown twice), panel gear settings "Guest players" (switch, code, join link).
+  Relay: post_roll() = a finished roll into the game log with the verified two messages (deferred, then
+  fulfilled after 4 s), entity monster/"0"; types as in real rolls incl. "heal", kind "" or "critical hit";
+  the same roll id is never sent twice. monster_roll() now builds its message through the same function.
+- The version text: the module echoes the sheet's own text if its middle part matches the copied word list;
+  if the last part differs from the tested one it says so in the settings. If the middle part differs it
+  refuses and asks for an update.
+- Verified (local test page + real play5e site, 2026-12-15): session opened from localhost; sheet joined by
+  link; check, save, skill, attack with advantage / disadvantage, critical damage, two-handed damage,
+  initiative, healing all arrived with the right numbers and show in the roll log; reload of our page keeps
+  the code and the sheet reconnects (11 s); reload of the sheet reconnects (2.5 s); six minutes with no DM
+  side, then picked up again; a session held 12 minutes with the sheet connected (beat_session answered true);
+  a second tab is refused by the lock; switch off -> close_session 204 and the sheet says "the DM ended the
+  session". Relay: the program builds; post_roll against a
+  stand-in game log: messages have the same fields and types as a real monster roll from relay-raw.jsonl.
+- NOT verified: anything in real Owlbear (background page, storage inside Owlbear's frame, the LOCAL broadcast
+  between panel and background page for this feature); a roll with stand-in id "0" in real D&D Beyond; spell
+  rolls; more than one guest; a second Owlbear tab of the DM (a lock should keep it to one); how long a code
+  lives unused; players behind strict networks (no TURN).

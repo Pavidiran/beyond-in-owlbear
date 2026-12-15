@@ -7,6 +7,8 @@ export const KEYS = {
   relay: `${NS}/relay`,    // { connected, note, campaignId, t }
   party: `${NS}/party`,    // { chars: [{ entityId, name, hp, max, temp, dead, stable }], t }  read from D&D Beyond by the relay
 };
+export const POST_ROLL_MIN = "0.12.0"; // the Beyond Relay version that takes a finished roll ("post-roll")
+export const verAtLeast = (v, min) => { const a = String(v || "0").split(".").map(Number), b = min.split(".").map(Number); for (let i = 0; i < 3; i++) { if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; } return true; };
 // The relay code shown in Beyond Relay is "<tunnel-subdomain>/<secret>". A full https/wss link is accepted too.
 export function relayUrl(code) {
   const s = String(code || "").trim();
@@ -65,4 +67,30 @@ export function advanceTurn(b, dir) {
 export function describe(e) {
   const what = e.action && e.type && e.action.toLowerCase() !== e.type ? `${e.action} ${e.type}` : (e.action || e.type);
   return `${e.who}: ${what} ${e.total != null ? e.total : ""}`.trim();
+}
+
+// A guest player's roll (the shape in guests/README.md) in the two forms the rest needs. `roll` is what the
+// relay sends for every D&D Beyond roll, so the roll log treats it the same. `post` is the relay message
+// that puts it into D&D Beyond's game log. Names follow D&D Beyond's own rolls (seen in the relay's raw
+// log): an ability's check or save is "str", "dex"…; skills, weapons and spells keep their name;
+// initiative is the plain roll "Initiative". D&D Beyond gets the kept dice only, in the form its own
+// rolls have; advantage is said in the name, because no real advantage roll has been seen to copy.
+const ABBR = { Strength: "str", Dexterity: "dex", Constitution: "con", Intelligence: "int", Wisdom: "wis", Charisma: "cha" };
+export function guestRoll(r, id) {
+  const type = { check: "check", save: "save", attack: "to hit", damage: "damage", heal: "heal" }[r.kind] || "roll";
+  const action = ((r.kind === "check" || r.kind === "save") && ABBR[r.what]) || r.what;
+  const kept = r.dice.filter((d) => !d.dropped), dropped = r.dice.filter((d) => d.dropped).map((d) => d.value);
+  const constant = r.total - kept.reduce((n, d) => n + d.value, 0); // so the numbers add up to what the player saw
+  const sets = [];
+  for (const d of kept) { const x = sets.find((y) => y.sides === d.sides); if (x) x.n++; else sets.push({ sides: d.sides, n: 1 }); }
+  const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `${n}` : "");
+  const text = kept.map((d) => d.value).join("+") + sign(constant) + (dropped.length ? ` (${r.mode || "kept"}; dropped ${dropped.join(", ")})` : "");
+  const kind = r.crit ? "critical hit" : "";
+  return {
+    roll: { type: "roll", id, t: Date.parse(r.time) || Date.now(), who: r.name, entityId: "", entityType: "guest", action, userId: "", hidden: false,
+            rolls: [{ type, kind: kind || r.mode || "", notation: sets.map((x) => `${x.n}d${x.sides}`).join("+") + sign(constant), total: r.total, text,
+                      dice: r.dice.map((d) => ({ d: `d${d.sides}`, v: d.value, kept: !d.dropped })) }] },
+    post: { type: "post-roll", rollId: id, name: r.name, action: action + (r.mode ? ` (${r.mode})` : ""), rollType: type, rollKind: kind,
+            dice: kept.map((d) => ({ sides: d.sides, value: d.value })), modifier: constant, hidden: false },
+  };
 }

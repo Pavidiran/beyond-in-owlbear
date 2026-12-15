@@ -4,10 +4,11 @@
 // like Chrome and Edge never pass a D&D Beyond login to a page embedded in Owlbear). Rolls arrive through
 // the relay too (see bg.js); initiative rolls fill the battle tracker.
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl } from "./shared.js?v=0.10.1";
-import * as Sources from "./sources.js?v=0.10.1"; // monster sources beside D&D Beyond, read by the add-ons in readers/
+import { NS, KEYS, HIDDEN_LOG, LOG_MAX, uid, sortEntries, advanceTurn, emptyBattle, describe, cleanRelayCode, relayUrl, relaySheetUrl, flattenRoll, guestRoll } from "./shared.js?v=0.11.0";
+import * as Sources from "./sources.js?v=0.11.0"; // monster sources beside D&D Beyond, read by the add-ons in readers/
+import * as Guests from "./guests.js?v=0.11.0"; // guest players (sheet on another site); they run in the background page, see guestCmd
 
-const VERSION = "0.10.1";
+const VERSION = "0.11.0";
 const RELAY_MIN = "0.10.1"; // monster search, stat blocks and monster rolls need this Beyond Relay version
 const SIZE_MIN = [280, 240];      // smallest panel the corner grip allows (the toolbar still fits)
 const DDB = "https://www.dndbeyond.com";
@@ -492,6 +493,29 @@ function renderSources() {
     `<div class="muted">${offerAsked && !offered.length ? "Loading..." : "None"}</div>`;
   if (el.__html !== html) { el.__html = html; el.innerHTML = html; }
 }
+// Gear settings: guest players (a player whose sheet is on another site, see guests/README.md). The
+// modules run in the DM's background page, so they keep going while this panel is closed; the panel only
+// shows each one's switch and what it reports. The local test page has no background page and runs them itself.
+let guestList = [];
+async function guestCmd(d) {
+  if (!LOCAL) return OBR.broadcast.sendMessage(`${NS}/guest`, d, { destination: "LOCAL" });
+  if (d.cmd === "set") await Guests.setOn(d.id, d.on);
+  guestList = await Guests.list(); renderGuests();
+}
+function renderGuests() {
+  const el = $("guestList"); if (!el || $("gm").hidden) return;
+  el.innerHTML = guestList.map((g) => {
+    const open = g.on && g.state === "open";
+    const status = !g.on ? "off" : g.error ? g.error : g.state === "starting" ? "starting…"
+      : open ? (g.players.length ? `connected: ${g.players.map((p) => p.name).join(", ")}` : "waiting for the player") : (g.note || "not running");
+    return `<div class="srow"><label class="chk" title="${esc(g.how)}"><input type="checkbox" data-guest="${esc(g.id)}"${g.on ? " checked" : ""}><b>${esc(g.name)}</b></label>` +
+      `<span class="muted${g.error ? " bad" : ""}" title="${esc(status)}">${esc(status)}</span></div>` +
+      (open && g.code ? `<div class="gjoin"><span>Code <b class="gcode">${esc(g.code)}</b></span><input type="text" readonly value="${esc(g.link || "")}" title="${esc(g.how)}">` +
+        `<button class="sm" data-act="guestCopy" data-id="${esc(g.id)}" title="${esc(g.how)}">Copy join link</button></div>` : "") +
+      (open && g.note ? `<div class="muted">${esc(g.note)}</div>` : "");
+  }).join("") || `<div class="muted">Loading…</div>`;
+}
+
 function showPicker(on) { $("picker").hidden = !on; renderPicker(); }
 function renderAll() { renderBar(); renderDrawer(); renderPicker(); renderSheet(); showSheet(); }
 
@@ -506,7 +530,7 @@ async function onAction(act, el) {
     case "zoomIn": PREF.zoom = Math.min(1.2, +(PREF.zoom + 0.05).toFixed(2)); savePref(); layout(); break;
     case "openChar": openId = PREF.char = String(ds.id); savePref(); showPicker(false); closeSheet(); showSheet(true); break;
     case "tab": window.open(openId ? `${DDB}/characters/${openId}` : `${DDB}/characters`, "_blank"); break;
-    case "gm": $("campaign").value = config().campaignUrl; $("relayCode").value = config().relayCode || ""; $("mHidden").checked = !!config().monsterHidden; $("gm").hidden = !$("gm").hidden; renderSources(); break;
+    case "gm": $("campaign").value = config().campaignUrl; $("relayCode").value = config().relayCode || ""; $("mHidden").checked = !!config().monsterHidden; $("gm").hidden = !$("gm").hidden; renderSources(); renderGuests(); if (!$("gm").hidden) guestCmd({ cmd: "state" }).catch(() => {}); break;
     case "gmClose": $("gm").hidden = true; break;
     case "gmSave": {
       const raw = $("relayCode").value.trim(), code = cleanRelayCode(raw);
@@ -529,6 +553,12 @@ async function onAction(act, el) {
       renderDrawer(); break;
     }
     case "srcReload": await Sources.reload(ds.id); break;
+    case "guestCopy": {
+      const g = guestList.find((x) => x.id === ds.id); if (!g || !g.link) break;
+      try { await navigator.clipboard.writeText(g.link); toast("Join link copied"); }
+      catch { const box = el.parentElement.querySelector("input"); if (box) { box.focus(); box.select(); } toast("Copy the link from the box (Ctrl+C)", 5000); }
+      break;
+    }
     case "mUnpick": UI.pick = null; renderDrawer(); onSearchInput(); break;
     case "mOpen": await openSheet(ds.id); break;
     case "mClose": closeSheet(); break;
@@ -623,6 +653,16 @@ async function start() {
   $("srcList").addEventListener("change", (ev) => {
     const t = ev.target; if (!t.dataset || !t.dataset.src) return;
     Sources.setOn(t.dataset.src, t.checked).catch((e) => { hint(e.message); renderSources(); });
+  });
+  if (!LOCAL) OBR.broadcast.onMessage(`${NS}/guests`, (ev) => { guestList = (ev.data && ev.data.list) || []; renderGuests(); });
+  else if (ME.role === "GM") {
+    Guests.onChange(() => { guestCmd({ cmd: "state" }).catch(() => {}); });
+    Guests.onRoll((r) => { const { roll } = guestRoll(r, uid()); room.set({ [KEYS.log]: [...flattenRoll(roll).reverse(), ...(META[KEYS.log] || [])].slice(0, LOG_MAX) }); });
+    Guests.run("Local test").catch((e) => hint(e.message));
+  }
+  $("guestList").addEventListener("change", (ev) => {
+    const t = ev.target; if (!t.dataset || !t.dataset.guest) return;
+    guestCmd({ cmd: "set", id: t.dataset.guest, on: t.checked }).catch((e) => { hint(e.message); renderGuests(); });
   });
   renderAll(); layout(); setupGrip(); await applySize();
   setInterval(() => { renderDrawer(); showSheet(); }, 60000); // relay staleness

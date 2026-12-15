@@ -1,0 +1,35 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>play5e guest test</title>
+<style>
+  body { font: 14px system-ui, sans-serif; margin: 20px; max-width: 760px; }
+  button { margin-right: 8px; }
+  #code { font: 28px ui-monospace, monospace; letter-spacing: .1em; }
+  pre { background: #f3f3f3; padding: 10px; white-space: pre-wrap; }
+</style>
+<h3>play5e guest: test page (not part of the extension)</h3>
+<p><button id="start">Start</button><button id="end">End</button> <span id="state"></span></p>
+<p id="code"></p><p id="link"></p><p id="players"></p><p id="note"></p>
+<pre id="log"></pre>
+<script type="module">
+  import { create } from "./play5e.js";
+  const $ = (id) => document.getElementById(id);
+  const out = (t) => { $("log").textContent += t + "\n"; };
+  window.rolls = []; window.events = [];
+  const guest = create({
+    log: out,
+    onState: (s) => {
+      window.state = s;
+      $("state").textContent = s.state + (s.error ? " — " + s.error : "");
+      $("code").textContent = s.code ?? "";
+      $("link").textContent = s.link ?? "";
+      $("players").textContent = s.players.length ? "Connected: " + s.players.map((p) => `${p.name} (${p.player})`).join(", ") : "";
+      $("note").textContent = s.note;
+    },
+    onRoll: (r) => { window.rolls.push(r); out("ROLL " + JSON.stringify(r)); },
+    onEvent: (e) => { window.events.push(e); if (e.kind !== "roll") out("event " + e.kind + " " + JSON.stringify(e.payload)); },
+  });
+  window.guest = guest;
+  $("start").onclick = () => guest.start("Test table");
+  $("end").onclick = () => guest.end();
+</script>

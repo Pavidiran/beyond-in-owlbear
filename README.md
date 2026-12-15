@@ -117,5 +117,39 @@ is for the 5e.tools format. A source must be on a host that allows reading from 
 Not verified yet: rolls for these monsters. They have no D&D Beyond number, so the panel sends the
 stand-in number 0 to the relay; whether D&D Beyond accepts such a roll is untested.
 
+### Guest players (extension 0.11+)
+
+A guest is a player whose character sheet is **not** on D&D Beyond. Their finished rolls come into the
+roll log like everyone else's; D&D Beyond stays the game's engine. The first (and so far only) module is
+for sheets on [play5e.net](https://play5e.net), a free character builder.
+
+- DM: gear settings, section *Guest players*, switch **play5e** on. A code and a join link appear.
+- Player: opens the join link (or enters the code under *Join a game* on play5e), picks the character,
+  presses Join, and from then on rolls on their play5e sheet as usual. Nothing is installed.
+- Every roll shows in Owlbear's roll log at once (with a pop-up), and with Beyond Relay 0.12.0 or newer
+  it is also sent into D&D Beyond's game log under the character's name.
+- The code stays the same after a reload of Owlbear, and the player's sheet reconnects by itself (tested:
+  reload on either side; a gap of six minutes with Owlbear closed). How long play5e keeps a code that
+  nobody uses is not known. Switching the module off ends the session; the next switch-on gives a new code.
+- Initiative: add a row with the character's name in the Battle tab; the guest's initiative roll fills
+  it in, the same way a monster row is filled.
+
+How it works: play5e has its own online play, where the player's sheet connects straight to "the DM's
+device". The module in `guests/play5e.js` is that device: it opens the session on play5e's server as a
+nameless guest (no account, no email), answers the sheet the way play5e's own DM table does and reads
+the rolls. It runs in the DM's browser, in the extension's background page. Modules hand rolls over in
+one plain shape (`guests/README.md`), and the relay takes any finished roll through one message
+(`post-roll`), so neither the rest of the extension nor the relay knows about play5e.
+
+Limits: play5e is one person's free site with no public interface for this; a change there can stop the
+module, which then says so instead of showing wrong rolls. Only rolls are read (not hit points, spell
+slots or the sheet itself), and the play5e sheet is not shown inside Owlbear (the site forbids being
+embedded). A player behind a strict network may fail to connect, because play5e's fallback server is
+only open to its own pages.
+
+Not verified yet: anything inside real Owlbear (tested in the local test page against the real play5e
+site), and whether D&D Beyond shows a roll sent under the stand-in number 0 (the relay's message was
+tested against a stand-in, not sent to D&D Beyond).
+
 Settings and the D&D Beyond login stay in `beyond-relay.json` next to the program. Unofficial
 D&D Beyond feed: may break when D&D Beyond changes things.

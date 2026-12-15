@@ -2,11 +2,13 @@
 // Everyone: shows pop-ups for relayed rolls and turn changes.
 // DM only: connects to Beyond Relay through the relay code (a public Cloudflare quick-tunnel address
 // plus a secret, set in the panel's settings), writes every D&D Beyond roll into the room's roll log,
-// puts characters into the battle tracker when they roll initiative, and keeps the relay status in the room.
+// puts characters into the battle tracker when they roll initiative, keeps the relay status in the room,
+// and runs the guest modules (players whose sheet is on another site, see guests/README.md).
 import OBR from "https://cdn.jsdelivr.net/npm/@owlbear-rodeo/sdk@3.1.0/+esm";
-import { NS, KEYS, LOG_MAX, HIDDEN_LOG, uid, campaignIdOf, flattenRoll, sortEntries, emptyBattle, describe, relayUrl } from "./shared.js?v=0.10.1";
+import { NS, KEYS, LOG_MAX, HIDDEN_LOG, POST_ROLL_MIN, verAtLeast, uid, campaignIdOf, flattenRoll, sortEntries, emptyBattle, describe, relayUrl, guestRoll } from "./shared.js?v=0.11.0";
+import * as Guests from "./guests.js?v=0.11.0";
 
-let role = "PLAYER", ws = null, wsUrl = "", relayCampaign = "", retry = null, lastRelay = "", beat = null;
+let role = "PLAYER", ws = null, wsUrl = "", relayCampaign = "", relayVersion = "", retry = null, lastRelay = "", beat = null;
 
 const meta = async () => (await OBR.room.getMetadata()) || {};
 
@@ -19,12 +21,13 @@ async function writeRelay(connected, note = "") {
 }
 
 // Initiative rolls put characters into the battle; a monster's roll sets the initiative of its own
-// row (rows are named like the roll, e.g. "Goblin 2").
+// row (rows are named like the roll, e.g. "Goblin 2"), and so does a guest player's: the DM adds a row
+// with the character's name and the guest's initiative roll fills it in.
 function initiativePatch(m, roll) {
   if (!/^initiative$/i.test(roll.action || "") || !roll.rolls[0] || roll.rolls[0].total == null) return null;
   const b = JSON.parse(JSON.stringify(m[KEYS.battle] || emptyBattle()));
   const init = roll.rolls[0].total;
-  if (roll.entityType === "monster") {
+  if (roll.entityType === "monster" || roll.entityType === "guest") {
     const e = b.entries.find((x) => x.kind === "npc" && x.name === roll.who && (!x.monsterId || x.monsterId === roll.entityId));
     if (!e) return null;
     e.init = init;
@@ -41,7 +44,7 @@ function hiddenLog() { try { return JSON.parse(localStorage.getItem(HIDDEN_LOG) 
 async function onRoll(roll, replay = false) {
   const m = await meta();
   const wanted = campaignIdOf((m[KEYS.cfg] || {}).campaignUrl);
-  if (wanted && relayCampaign && wanted !== relayCampaign) return; // this relay serves another campaign
+  if (roll.entityType !== "guest" && wanted && relayCampaign && wanted !== relayCampaign) return; // this relay serves another campaign
   if (roll.hidden) { // for the DM only: stays in this browser, never in the room
     const log = hiddenLog();
     const fresh = flattenRoll(roll).filter((e) => !log.some((x) => x.id === e.id));
@@ -71,6 +74,20 @@ async function onParty(chars) {
   await OBR.room.setMetadata({ [KEYS.party]: { chars: chars || [], t: Date.now() } });
 }
 
+// ---- guest players (DM only): each finished roll goes into the room's roll log at once and, when the
+// relay can take it, into D&D Beyond's game log. Both carry the same id, so the copy that comes back
+// from D&D Beyond is not shown twice.
+const guestSeen = [];
+async function onGuestRoll(r) {
+  const key = `${r.source}:${r.id}`;
+  if (guestSeen.includes(key)) return; // the other site sends a roll again when it missed our "got it"
+  guestSeen.push(key); if (guestSeen.length > 300) guestSeen.shift();
+  const { roll, post } = guestRoll(r, crypto.randomUUID());
+  await onRoll(roll);
+  if (ws && ws.readyState === 1 && verAtLeast(relayVersion, POST_ROLL_MIN)) ws.send(JSON.stringify(post));
+}
+const tellGuests = async () => OBR.broadcast.sendMessage(`${NS}/guests`, { list: await Guests.list() }, { destination: "LOCAL" }).catch(() => {});
+
 function schedule() { clearTimeout(retry); retry = setTimeout(connect, 5000); }
 
 async function connect() {
@@ -89,6 +106,7 @@ async function connect() {
     try {
       if (msg.type === "hello") {
         relayCampaign = String(msg.campaignId || "");
+        relayVersion = String(msg.version || "");
         lastRelay = ""; await writeRelay(!!msg.connected, msg.connected ? "" : "Beyond Relay is running but not connected to D&D Beyond");
         const recent = (msg.recent || []).filter((r) => Date.now() - (r.t || 0) < 10 * 60 * 1000);
         for (const r of recent) await onRoll(r, true);
@@ -131,13 +149,22 @@ OBR.onReady(async () => {
     if (role === "GM" && ws && ws.readyState === 1) ws.send(JSON.stringify({ type: "hp", ...req }));
     else OBR.broadcast.sendMessage(`${NS}/hp-result`, { reqId: req.reqId, ok: false, error: "Beyond Relay is not connected, so HP can't be changed from here" }, { destination: "LOCAL" }).catch(() => {});
   });
+  // DM's panel (room settings) ↔ this page: which guest modules are on, and what they show.
+  Guests.onRoll((r) => { onGuestRoll(r).catch((e) => console.error("beyond-in-owlbear guest roll", e)); });
+  Guests.onChange(tellGuests);
+  OBR.broadcast.onMessage(`${NS}/guest`, async (ev) => {
+    if (role !== "GM") return;
+    const d = ev.data || {};
+    if (d.cmd === "set") await Guests.setOn(String(d.id), !!d.on).catch((e) => OBR.notification.show(`Guest players: ${e.message}`, "ERROR").catch(() => {}));
+    tellGuests();
+  });
   role = await OBR.player.getRole();
-  OBR.player.onChange((p) => { if (p.role !== role) { role = p.role; if (role === "GM") connect(); else if (ws) { ws.onclose = null; ws.close(); ws = null; } } });
+  OBR.player.onChange((p) => { if (p.role !== role) { role = p.role; if (role === "GM") { connect(); Guests.run(); } else if (ws) { ws.onclose = null; ws.close(); ws = null; } } });
   // A new relay code saved in the panel takes effect at once.
   let lastCode = ((await meta())[KEYS.cfg] || {}).relayCode || "";
   OBR.room.onMetadataChange((m) => {
     const code = ((m || {})[KEYS.cfg] || {}).relayCode || "";
     if (code !== lastCode) { lastCode = code; connect(); }
   });
-  if (role === "GM") connect();
+  if (role === "GM") { connect(); Guests.run().catch((e) => console.error("beyond-in-owlbear guests", e)); }
 });
